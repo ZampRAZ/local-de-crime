@@ -173,6 +173,11 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .pericia-zoom-row{display:flex;gap:8px;align-items:center;justify-content:center;margin-bottom:10px}
 .pericia-ativo-row{font-size:13px;color:var(--fg-muted);text-align:center;margin-bottom:8px;padding:7px 9px;background:var(--surface-alt);border-radius:9px}
 .pericia-ativo-row strong{color:var(--accent)}
+.pericia-regiao-feedback{font-size:12.5px;text-align:center;margin-top:8px;padding:6px 9px;border-radius:9px;background:var(--surface-alt)}
+.pericia-regiao-feedback.ok{color:var(--accent)}
+.pericia-regiao-feedback.erro{color:var(--danger)}
+.lesao-item .txt small .regiao-edit{color:var(--accent);cursor:pointer;text-decoration:underline dotted;text-underline-offset:2px}
+.lesao-item .txt small input.regiao-input{font-size:inherit;font-family:inherit;color:inherit;background:var(--surface);border:1px solid var(--border);border-radius:5px;padding:1px 4px;width:120px}
 .pericia-zoom-row button{width:34px;height:34px;border-radius:9px;background:var(--surface-alt);border:1px solid var(--border);color:var(--fg);font-size:16px}
 .pericia-zoom-row span{font-size:12px;color:var(--fg-muted);min-width:42px;text-align:center}
 
@@ -410,6 +415,7 @@ dados ficam só neste aparelho
             <img id="periciaImg" src="" alt="Esquema anatômico">
           </div>
         </div>
+        <div class="pericia-regiao-feedback" id="periciaRegiaoFeedback" hidden></div>
         <p class="disclaimer" style="padding-top:8px">Toque no desenho para marcar o tipo de lesão escolhido acima. Use os botões de zoom para marcar com mais precisão.</p>
       </div>
       <div class="card">
@@ -832,6 +838,322 @@ const ESQUEMAS=[
   {id:"11",file:"esquemas/11_Mao_Direita.png",label:"Mão direita"},
   {id:"12",file:"esquemas/12_Mao_Esquerda.png",label:"Mão esquerda"},
 ];
+// Pontos de referência (x_frac, y_frac, nome da região) lidos manualmente
+// em cada esquema, iguais aos do Hoo (app/esquemas_lesoes.py) - usados pra
+// sugerir/detectar automaticamente a região anatômica mais próxima de onde
+// a lesão foi marcada, do mesmo jeito que o Hoo já faz.
+const ANCORAS_REGIAO={
+  "01":[
+    [0.704,0.374,"Frontal"],[0.589,0.440,"Temporal"],[0.838,0.426,"Temporal"],
+    [0.571,0.424,"Orbital"],[0.816,0.443,"Orbital"],[0.621,0.576,"Auricular"],
+    [0.772,0.492,"Auricular"],[0.585,0.477,"Zigomática"],[0.857,0.466,"Zigomática"],
+    [0.551,0.466,"Malar"],[0.819,0.479,"Malar"],[0.703,0.478,"Nasal"],
+    [0.633,0.489,"Masseteriana"],[0.815,0.522,"Masseteriana"],[0.703,0.540,"Labial"],
+    [0.590,0.520,"Bucinadora"],[0.783,0.577,"Bucinadora"],[0.703,0.612,"Mentoniana"],
+    [0.703,0.663,"Supra-hióidea"],[0.702,0.707,"Infra-hióidea"],[0.610,0.659,"Carotidiana"],
+    [0.795,0.661,"Carotidiana"],[0.563,0.678,"Lateral do pescoço"],[0.842,0.679,"Lateral do pescoço"],
+    [0.556,0.710,"Fossa supraclavicular maior"],[0.850,0.712,"Fossa supraclavicular maior"],
+    [0.625,0.727,"Fossa supraclavicular menor"],[0.780,0.729,"Fossa supraclavicular menor"],
+  ],
+  "02":[
+    [0.779,0.383,"Frontal"],[0.776,0.487,"Orbital"],[0.597,0.389,"Parietal"],
+    [0.893,0.531,"Nasal"],[0.798,0.537,"Malar"],[0.730,0.514,"Zigomática"],
+    [0.721,0.467,"Temporal"],[0.642,0.497,"Auricular"],[0.575,0.535,"Mastoidiana"],
+    [0.508,0.492,"Occipital"],[0.826,0.617,"Labial"],[0.776,0.617,"Bucinadora"],
+    [0.698,0.610,"Masseteriana"],[0.846,0.653,"Mentoniana"],[0.702,0.674,"Supra-hióidea"],
+    [0.641,0.649,"Carotidiana"],[0.583,0.630,"Lateral do pescoço"],[0.524,0.642,"Nuca"],
+    [0.689,0.726,"Infra-hióidea"],[0.635,0.734,"Fossa supraclavicular menor"],
+    [0.572,0.710,"Fossa supraclavicular maior"],
+  ],
+  "03":[
+    [0.575,0.382,"Frontal"],[0.577,0.487,"Orbital"],[0.756,0.388,"Parietal"],
+    [0.460,0.530,"Nasal"],[0.557,0.537,"Malar"],[0.623,0.514,"Zigomática"],
+    [0.634,0.467,"Temporal"],[0.711,0.498,"Auricular"],[0.779,0.535,"Mastoidiana"],
+    [0.846,0.491,"Occipital"],[0.529,0.617,"Labial"],[0.580,0.617,"Bucinadora"],
+    [0.656,0.610,"Masseteriana"],[0.508,0.654,"Mentoniana"],[0.653,0.674,"Supra-hióidea"],
+    [0.715,0.648,"Carotidiana"],[0.771,0.631,"Lateral do pescoço"],[0.831,0.643,"Nuca"],
+    [0.719,0.734,"Infra-hióidea"],[0.665,0.726,"Fossa supraclavicular menor"],
+    [0.783,0.710,"Fossa supraclavicular maior"],
+  ],
+  "04":[
+    [0.670,0.134,"Frontal"],[0.627,0.151,"Temporal"],[0.716,0.146,"Temporal"],
+    [0.645,0.157,"Orbital"],[0.696,0.156,"Orbital"],[0.616,0.164,"Auricular"],
+    [0.724,0.164,"Auricular"],[0.632,0.170,"Zigomática"],[0.710,0.172,"Zigomática"],
+    [0.648,0.176,"Malar"],[0.694,0.176,"Malar"],[0.670,0.176,"Nasal"],
+    [0.636,0.182,"Masseteriana"],[0.704,0.182,"Masseteriana"],[0.645,0.202,"Bucinadora"],
+    [0.696,0.202,"Bucinadora"],[0.670,0.201,"Labial"],[0.670,0.218,"Mentoniana"],
+    [0.640,0.222,"Carotidiana"],[0.702,0.229,"Carotidiana"],[0.670,0.234,"Supra-hióidea"],
+    [0.736,0.353,"Supraclavicular"],[0.715,0.243,"Supraclavicular"],[0.670,0.252,"Infra-hióidea"],
+    [0.615,0.247,"Clavicular"],[0.739,0.251,"Clavicular"],[0.565,0.261,"Infraclavicular"],
+    [0.772,0.261,"Infraclavicular"],[0.538,0.280,"Deltoidiana"],[0.803,0.278,"Deltoidiana"],
+    [0.614,0.290,"Torácica"],[0.736,0.290,"Torácica"],[0.605,0.332,"Esternal"],
+    [0.543,0.310,"Terço superior do braço"],[0.797,0.310,"Terço superior do braço"],
+    [0.570,0.326,"Mamária"],[0.670,0.322,"Mamária"],
+    [0.544,0.348,"Terço médio do braço"],[0.798,0.346,"Terço médio do braço"],
+    [0.607,0.353,"Mamilar"],[0.732,0.332,"Mamilar"],
+    [0.539,0.383,"Terço inferior do braço"],[0.803,0.381,"Terço inferior do braço"],
+    [0.531,0.411,"Prega do cotovelo"],[0.808,0.410,"Prega do cotovelo"],
+    [0.520,0.443,"Terço superior do antebraço"],[0.822,0.443,"Terço superior do antebraço"],
+    [0.613,0.427,"Hipocôndrio"],[0.726,0.427,"Hipocôndrio"],[0.670,0.421,"Epigástrica"],
+    [0.504,0.481,"Terço médio do antebraço"],[0.834,0.479,"Terço médio do antebraço"],
+    [0.670,0.463,"Mesogástrica"],[0.670,0.483,"Umbilical"],
+    [0.605,0.482,"Flanco"],[0.735,0.482,"Flanco"],
+    [0.490,0.521,"Terço inferior do antebraço"],[0.850,0.520,"Terço inferior do antebraço"],
+    [0.620,0.520,"Fossa ilíaca"],[0.716,0.520,"Fossa ilíaca"],[0.671,0.524,"Hipogástrica"],
+    [0.477,0.545,"Punho"],[0.864,0.544,"Punho"],
+    [0.622,0.559,"Inguinal"],[0.715,0.560,"Inguinal"],
+    [0.623,0.542,"Crural"],[0.711,0.543,"Crural"],[0.670,0.553,"Pubiana"],
+    [0.451,0.560,"Tenar"],[0.914,0.564,"Tenar"],[0.321,0.562,"Hipotenar"],[0.864,0.567,"Hipotenar"],
+    [0.398,0.584,"Quirodáctilos (1º, 2º, 3º, 4º, 5º)"],[0.940,0.584,"Quirodáctilos (1º, 2º, 3º, 4º, 5º)"],
+    [0.422,0.626,"Quirodáctilos (1º, 2º, 3º, 4º, 5º)"],[0.920,0.625,"Quirodáctilos (1º, 2º, 3º, 4º, 5º)"],
+    [0.445,0.636,"Quirodáctilos (1º, 2º, 3º, 4º, 5º)"],[0.896,0.634,"Quirodáctilos (1º, 2º, 3º, 4º, 5º)"],
+    [0.466,0.633,"Quirodáctilos (1º, 2º, 3º, 4º, 5º)"],[0.873,0.632,"Quirodáctilos (1º, 2º, 3º, 4º, 5º)"],
+    [0.589,0.574,"Terço superior da coxa"],[0.752,0.573,"Terço superior da coxa"],
+    [0.461,0.583,"Côncavo das mãos"],[0.880,0.582,"Côncavo das mãos"],
+    [0.514,0.576,"Primeira falange"],[0.837,0.572,"Primeira falange"],
+    [0.493,0.625,"Segunda falange"],[0.848,0.624,"Segunda falange"],
+    [0.678,0.567,"Peniana"],
+    [0.532,0.620,"Terceira falange"],[0.810,0.619,"Terceira falange"],
+    [0.531,0.605,"Polpa digital"],[0.811,0.604,"Polpa digital"],
+    [0.603,0.616,"Terço médio da coxa"],[0.736,0.618,"Terço médio da coxa"],
+    [0.327,0.633,"Escrotal"],
+    [0.603,0.665,"Terço inferior da coxa"],[0.738,0.664,"Terço inferior da coxa"],
+    [0.610,0.725,"Rotuliana"],[0.741,0.706,"Rotuliana"],
+    [0.601,0.706,"Face anterior do joelho"],[0.732,0.725,"Face anterior do joelho"],
+    [0.590,0.756,"Terço superior da perna"],[0.751,0.755,"Terço superior da perna"],
+    [0.586,0.803,"Terço médio da perna"],[0.756,0.801,"Terço médio da perna"],
+    [0.581,0.859,"Terço inferior da perna"],[0.760,0.859,"Terço inferior da perna"],
+    [0.586,0.887,"Maleolar interna"],[0.734,0.886,"Maleolar interna"],
+    [0.566,0.919,"Dorsal do pé"],[0.775,0.919,"Dorsal do pé"],
+    [0.511,0.942,"Pedodáctilos (1º, 2º, 3º, 4º, 5º)"],[0.827,0.942,"Pedodáctilos (1º, 2º, 3º, 4º, 5º)"],
+    [0.516,0.957,"Pedodáctilos (1º, 2º, 3º, 4º, 5º)"],[0.819,0.957,"Pedodáctilos (1º, 2º, 3º, 4º, 5º)"],
+    [0.533,0.971,"Pedodáctilos (1º, 2º, 3º, 4º, 5º)"],[0.806,0.971,"Pedodáctilos (1º, 2º, 3º, 4º, 5º)"],
+    [0.328,0.934,"Pedodáctilos (1º, 2º, 3º, 4º, 5º)"],[0.824,0.915,"Pedodáctilos (1º, 2º, 3º, 4º, 5º)"],
+    [0.331,0.776,"Pedodáctilos (1º, 2º, 3º, 4º, 5º)"],[0.772,0.974,"Pedodáctilos (1º, 2º, 3º, 4º, 5º)"],
+  ],
+  "05":[
+    [0.669,0.186,"Parietal"],[0.772,0.346,"Parietal"],[0.718,0.165,"Occipital"],
+    [0.618,0.153,"Temporal"],[0.789,0.324,"Temporal"],
+    [0.622,0.176,"Mastoidiana"],[0.669,0.227,"Mastoidiana"],[0.701,0.250,"Cervical"],
+    [0.637,0.250,"Supra-escapular"],[0.730,0.291,"Supra-escapular"],
+    [0.608,0.290,"Escapular"],[0.809,0.304,"Escapular"],
+    [0.606,0.360,"Dorsal"],[0.732,0.360,"Dorsal"],
+    [0.609,0.438,"Lombar"],[0.722,0.438,"Lombar"],
+    [0.597,0.500,"Ilíaca"],[0.748,0.499,"Ilíaca"],
+    [0.575,0.407,"Espondiliana"],[0.672,0.501,"Sacrococcígea"],
+    [0.613,0.558,"Glútea"],[0.733,0.559,"Glútea"],
+    [0.555,0.610,"Terço superior da coxa"],[0.785,0.595,"Terço superior da coxa"],
+    [0.661,0.644,"Terço médio da coxa"],[0.733,0.623,"Terço médio da coxa"],
+    [0.609,0.673,"Terço inferior da coxa"],[0.732,0.672,"Terço inferior da coxa"],
+    [0.607,0.723,"Poplítea"],[0.738,0.721,"Poplítea"],
+    [0.605,0.765,"Terço superior da perna"],[0.741,0.765,"Terço superior da perna"],
+    [0.558,0.828,"Terço médio da perna"],[0.768,0.762,"Terço médio da perna"],
+    [0.593,0.813,"Terço inferior da perna"],[0.752,0.813,"Terço inferior da perna"],
+    [0.591,0.859,"Maleolar externa"],[0.754,0.859,"Maleolar externa"],
+    [0.582,0.909,"Calcaneana"],[0.731,0.881,"Calcaneana"],
+    [0.562,0.886,"Borda externa do pé"],[0.777,0.889,"Borda externa do pé"],
+    [0.536,0.296,"Deltoidiana"],[0.822,0.339,"Deltoidiana"],
+    [0.568,0.378,"Terço superior do braço"],[0.798,0.357,"Terço superior do braço"],
+    [0.557,0.419,"Terço médio do braço"],[0.807,0.421,"Terço médio do braço"],
+    [0.532,0.421,"Terço inferior do braço"],[0.822,0.453,"Terço inferior do braço"],
+    [0.577,0.433,"Cotovelo"],[0.763,0.437,"Cotovelo"],
+    [0.518,0.455,"Terço superior do antebraço"],[0.852,0.468,"Terço superior do antebraço"],
+    [0.507,0.491,"Terço médio do antebraço"],[0.834,0.490,"Terço médio do antebraço"],
+    [0.485,0.531,"Terço inferior do antebraço"],[0.862,0.556,"Terço inferior do antebraço"],
+    [0.475,0.609,"Punho"],[0.872,0.630,"Punho"],
+    [0.465,0.645,"Face dorsal da mão"],[0.897,0.646,"Face dorsal da mão"],
+    [0.489,0.636,"Primeira falange"],[0.847,0.636,"Primeira falange"],
+    [0.530,0.632,"Segunda falange"],[0.807,0.631,"Segunda falange"],
+    [0.558,0.651,"Terceira falange"],[0.782,0.656,"Terceira falange"],
+    [0.565,0.705,"Unha"],[0.776,0.711,"Unha"],
+    [0.419,0.638,"Quirodáctilos (1º, 2º, 3º, 4º, 5º)"],[0.919,0.637,"Quirodáctilos (1º, 2º, 3º, 4º, 5º)"],
+  ],
+  "06":[
+    [0.549,0.548,"Frontal"],[0.644,0.156,"Orbital"],[0.697,0.156,"Orbital"],
+    [0.554,0.517,"Temporal"],[0.722,0.149,"Temporal"],
+    [0.516,0.356,"Zigomática"],[0.825,0.348,"Zigomática"],
+    [0.581,0.425,"Malar"],[0.859,0.477,"Malar"],[0.670,0.174,"Nasal"],
+    [0.620,0.159,"Auricular"],[0.824,0.297,"Auricular"],
+    [0.568,0.327,"Masseteriana"],[0.798,0.308,"Masseteriana"],
+    [0.544,0.309,"Bucinadora"],[0.697,0.201,"Bucinadora"],[0.674,0.200,"Labial"],
+    [0.774,0.325,"Mentoniana"],[0.671,0.232,"Supra-hióidea"],[0.674,0.251,"Infra-hióidea"],
+    [0.603,0.332,"Carotidiana"],[0.731,0.330,"Carotidiana"],
+    [0.627,0.242,"Supraclavicular"],[0.716,0.242,"Supraclavicular"],
+    [0.603,0.249,"Clavicular"],[0.739,0.249,"Clavicular"],
+    [0.569,0.259,"Infraclavicular"],[0.773,0.259,"Infraclavicular"],
+    [0.537,0.278,"Deltoidiana"],[0.805,0.277,"Deltoidiana"],
+    [0.613,0.289,"Torácica"],[0.738,0.289,"Torácica"],[0.671,0.320,"Esternal"],
+    [0.543,0.346,"Terço superior do braço"],[0.800,0.345,"Terço superior do braço"],
+    [0.607,0.352,"Mamária"],[0.736,0.351,"Mamária"],
+    [0.539,0.381,"Terço médio do braço"],[0.805,0.380,"Terço médio do braço"],
+    [0.581,0.410,"Mamilar"],[0.761,0.418,"Mamilar"],
+    [0.530,0.409,"Terço inferior do braço"],[0.810,0.408,"Terço inferior do braço"],
+    [0.520,0.441,"Prega do cotovelo"],[0.824,0.441,"Prega do cotovelo"],
+    [0.670,0.462,"Epigástrica"],[0.613,0.425,"Hipocôndrio"],[0.727,0.425,"Hipocôndrio"],
+    [0.487,0.457,"Terço superior do antebraço"],[0.854,0.452,"Terço superior do antebraço"],
+    [0.670,0.481,"Mesogástrica"],
+    [0.504,0.480,"Terço médio do antebraço"],[0.837,0.478,"Terço médio do antebraço"],
+    [0.670,0.419,"Umbilical"],[0.605,0.480,"Flanco"],[0.736,0.480,"Flanco"],
+    [0.623,0.518,"Fossa ilíaca"],[0.719,0.518,"Fossa ilíaca"],[0.670,0.523,"Hipogástrica"],
+    [0.489,0.520,"Terço inferior do antebraço"],[0.853,0.518,"Terço inferior do antebraço"],
+    [0.624,0.541,"Inguinal"],[0.792,0.542,"Inguinal"],
+    [0.623,0.557,"Crural"],[0.753,0.572,"Crural"],[0.671,0.552,"Pubiana"],
+    [0.476,0.543,"Punho"],[0.866,0.543,"Punho"],
+    [0.450,0.559,"Tenar"],[0.870,0.608,"Tenar"],[0.484,0.569,"Hipotenar"],[0.859,0.571,"Hipotenar"],
+    [0.396,0.578,"Quirodáctilos (1º, 2º, 3º, 4º, 5º)"],[0.893,0.558,"Quirodáctilos (1º, 2º, 3º, 4º, 5º)"],
+    [0.589,0.573,"Terço superior da coxa"],[0.718,0.558,"Terço superior da coxa"],
+    [0.460,0.582,"Côncavo das mãos"],[0.879,0.580,"Côncavo das mãos"],
+    [0.548,0.565,"Primeira falange"],[0.847,0.622,"Primeira falange"],
+    [0.512,0.574,"Segunda falange"],[0.794,0.565,"Segunda falange"],
+    [0.527,0.588,"Terceira falange"],[0.816,0.588,"Terceira falange"],
+    [0.530,0.603,"Polpa digital"],[0.813,0.603,"Polpa digital"],
+    [0.672,0.571,"Vulvar"],
+    [0.602,0.615,"Terço médio da coxa"],[0.736,0.616,"Terço médio da coxa"],
+    [0.573,0.680,"Terço inferior da coxa"],[0.771,0.707,"Terço inferior da coxa"],
+    [0.603,0.664,"Rotuliana"],[0.739,0.663,"Rotuliana"],
+    [0.610,0.724,"Face anterior do joelho"],[0.743,0.705,"Face anterior do joelho"],
+    [0.600,0.705,"Terço superior da perna"],[0.733,0.723,"Terço superior da perna"],
+    [0.590,0.755,"Terço médio da perna"],[0.725,0.774,"Terço médio da perna"],
+    [0.585,0.802,"Terço inferior da perna"],[0.756,0.800,"Terço inferior da perna"],
+    [0.594,0.878,"Maleolar interna"],[0.756,0.865,"Maleolar interna"],
+    [0.580,0.849,"Dorsal do pé"],[0.785,0.955,"Dorsal do pé"],
+    [0.573,0.934,"Pedodáctilos (1º, 2º, 3º, 4º, 5º)"],[0.776,0.913,"Pedodáctilos (1º, 2º, 3º, 4º, 5º)"],
+  ],
+  "07":[
+    [0.485,0.477,"Parietal"],[0.513,0.127,"Frontal"],[0.482,0.453,"Orbital"],
+    [0.411,0.383,"Temporal"],[0.424,0.148,"Occipital"],[0.407,0.359,"Auricular"],
+    [0.471,0.412,"Nasal"],[0.471,0.385,"Malar"],[0.505,0.170,"Zigomática"],
+    [0.441,0.352,"Masseteriana"],[0.405,0.297,"Nuca"],
+    [0.456,0.223,"Lateral do pescoço"],[0.476,0.228,"Carotidiana"],
+    [0.573,0.356,"Bucinadora"],[0.551,0.194,"Labial"],[0.577,0.327,"Mentoniana"],
+    [0.479,0.347,"Supra-hióidea"],[0.435,0.323,"Infra-hióidea"],
+    [0.424,0.251,"Escápulo-umeral"],[0.479,0.248,"Clavicular"],
+    [0.495,0.295,"Infraclavicular"],[0.521,0.311,"Hemitórax"],[0.560,0.311,"Esternal"],
+    [0.461,0.291,"Deltoidiana"],
+    [0.441,0.379,"Terço superior do braço"],[0.447,0.407,"Terço médio do braço"],
+    [0.453,0.442,"Terço inferior do braço"],[0.465,0.477,"Lateral do cotovelo"],
+    [0.426,0.530,"Cotovelo"],
+    [0.446,0.499,"Terço superior do antebraço"],[0.455,0.546,"Terço médio do antebraço"],
+    [0.457,0.569,"Terço inferior do antebraço"],[0.485,0.597,"Punho"],
+    [0.449,0.674,"Dorsal da mão"],[0.490,0.664,"Palmar da mão"],
+    [0.572,0.378,"Mamária"],[0.509,0.407,"Hipocôndrio"],[0.563,0.419,"Epigástrica"],
+    [0.519,0.462,"Flanco"],[0.572,0.472,"Mesogástrica"],[0.569,0.500,"Umbilical"],
+    [0.513,0.536,"Fossa ilíaca"],[0.567,0.553,"Hipogástrica"],[0.530,0.580,"Inguinal"],
+    [0.469,0.514,"Pubiana"],[0.439,0.607,"Quadril"],[0.501,0.627,"Glútea"],
+    [0.445,0.640,"Crural"],
+    [0.526,0.701,"Terço superior da coxa"],[0.471,0.756,"Terço médio da coxa"],
+    [0.429,0.764,"Terço inferior da coxa"],
+    [0.476,0.808,"Face lateral do joelho"],[0.455,0.871,"Joelho"],[0.450,0.849,"Poplítea"],
+    [0.483,0.860,"Terço superior da perna"],[0.490,0.897,"Terço médio da perna"],
+    [0.431,0.741,"Terço inferior da perna"],
+    [0.482,0.707,"Maleolar externa"],[0.539,0.912,"Dorsal do pé"],
+    [0.460,0.995,"Calcâneo"],[0.505,0.995,"Lateral do pé"],[0.569,0.931,"Artelhos"],
+  ],
+  "08":[
+    [0.488,0.127,"Frontal"],[0.546,0.133,"Parietal"],[0.509,0.146,"Temporal"],
+    [0.474,0.157,"Orbital"],[0.574,0.150,"Occipital"],[0.521,0.169,"Auricular"],
+    [0.497,0.170,"Zigomática"],[0.475,0.174,"Malar"],[0.453,0.174,"Nasal"],
+    [0.465,0.182,"Labial"],[0.488,0.196,"Bucinadora"],[0.506,0.182,"Masseteriana"],
+    [0.463,0.194,"Mentoniana"],[0.561,0.353,"Supra-hióidea"],[0.566,0.323,"Carotidiana"],
+    [0.507,0.234,"Infra-hióidea"],[0.541,0.225,"Lateral do pescoço"],[0.597,0.303,"Nuca"],
+    [0.523,0.248,"Clavicular"],[0.578,0.251,"Escápulo-umeral"],[0.502,0.265,"Infraclavicular"],
+    [0.540,0.290,"Deltoidiana"],[0.438,0.311,"Esternal"],[0.481,0.311,"Hemitórax"],
+    [0.443,0.449,"Mamária"],
+    [0.559,0.380,"Terço superior do braço"],[0.490,0.407,"Hipocôndrio"],
+    [0.444,0.415,"Epigástrica"],[0.554,0.407,"Terço médio do braço"],
+    [0.550,0.442,"Terço inferior do braço"],[0.539,0.478,"Lateral do cotovelo"],
+    [0.535,0.513,"Cotovelo"],[0.484,0.462,"Flanco"],[0.435,0.494,"Mesogástrica"],
+    [0.575,0.529,"Terço superior do antebraço"],[0.456,0.509,"Umbilical"],
+    [0.530,0.542,"Terço médio do antebraço"],[0.488,0.535,"Fossa ilíaca"],
+    [0.451,0.530,"Hipogástrica"],[0.523,0.573,"Terço inferior do antebraço"],
+    [0.430,0.580,"Pubiana"],[0.476,0.578,"Inguinal"],[0.580,0.585,"Quadril"],
+    [0.500,0.626,"Glútea"],[0.440,0.600,"Crural"],[0.530,0.620,"Punho"],
+    [0.545,0.697,"Dorsal da mão"],[0.509,0.663,"Palmar da mão"],
+    [0.491,0.714,"Terço superior da coxa"],[0.530,0.755,"Terço médio da coxa"],
+    [0.519,0.707,"Terço inferior da coxa"],
+    [0.526,0.807,"Face lateral do joelho"],[0.490,0.815,"Joelho"],[0.512,0.898,"Poplítea"],
+    [0.518,0.859,"Terço superior da perna"],[0.536,0.920,"Terço médio da perna"],
+    [0.573,0.917,"Terço inferior da perna"],
+    [0.510,0.985,"Maleolar externa"],[0.465,0.985,"Dorsal do pé"],
+    [0.540,0.995,"Calcâneo"],[0.495,0.995,"Lateral do pé"],[0.430,0.925,"Artelhos"],
+  ],
+  "09":[
+    [0.468,0.453,"Terço superior da coxa"],[0.810,0.454,"Terço superior da coxa"],
+    [0.494,0.520,"Terço médio da coxa"],[0.838,0.576,"Terço médio da coxa"],
+    [0.441,0.575,"Terço inferior da coxa"],[0.823,0.511,"Terço inferior da coxa"],
+    [0.446,0.646,"Face interna do joelho"],[0.833,0.646,"Face interna do joelho"],
+    [0.466,0.766,"Rotuliana"],[0.813,0.767,"Rotuliana"],
+    [0.457,0.716,"Terço superior da perna"],[0.821,0.716,"Terço superior da perna"],
+    [0.434,0.799,"Terço médio da perna"],[0.843,0.800,"Terço médio da perna"],
+    [0.496,0.803,"Terço inferior da perna"],[0.782,0.804,"Terço inferior da perna"],
+    [0.541,0.795,"Maleolar interna"],[0.737,0.796,"Maleolar interna"],
+    [0.456,0.511,"Calcâneo"],[0.856,0.499,"Calcâneo"],
+    [0.423,0.498,"Face interna do pé"],[0.785,0.521,"Face interna do pé"],
+    [0.475,0.399,"Dorsal do pé"],[0.804,0.400,"Dorsal do pé"],
+    [0.597,0.807,"Grande artelho"],[0.681,0.807,"Grande artelho"],
+  ],
+  "10":[
+    [0.248,0.389,"Hélix"],[0.755,0.388,"Hélix"],
+    [0.302,0.490,"Fossa triangular"],[0.700,0.489,"Fossa triangular"],
+    [0.340,0.553,"Antélix"],[0.661,0.553,"Antélix"],
+    [0.258,0.731,"Concha auricular"],[0.626,0.624,"Concha auricular"],
+    [0.322,0.731,"Meato acústico externo"],[0.537,0.730,"Meato acústico externo"],
+    [0.377,0.625,"Tragus"],[0.557,0.750,"Tragus"],
+    [0.346,0.772,"Antetragus"],[0.636,0.790,"Antetragus"],
+    [0.258,0.812,"Lóbulo"],[0.535,0.790,"Lóbulo"],
+  ],
+  "11":[
+    [0.057,0.345,"Face palmar da falange distal"],[0.086,0.383,"Face palmar da falange média"],
+    [0.112,0.408,"Face palmar da falange proximal"],[0.148,0.317,"Face palmar da falange distal"],
+    [0.172,0.366,"Face palmar da falange média"],[0.154,0.336,"Face palmar da falange proximal"],
+    [0.214,0.232,"Face palmar da falange distal"],[0.226,0.280,"Face palmar da falange média"],
+    [0.236,0.340,"Face palmar da falange proximal"],[0.322,0.247,"Face palmar da falange distal"],
+    [0.320,0.291,"Face palmar da falange média"],[0.314,0.343,"Face palmar da falange proximal"],
+    [0.450,0.390,"Face palmar da falange distal"],[0.429,0.444,"Face palmar da falange proximal"],
+    [0.355,0.528,"Hipotenar"],[0.189,0.537,"Palmar média"],[0.355,0.723,"Tenar"],
+    [0.699,0.358,"Face dorsal da falange distal"],[0.690,0.305,"Face dorsal da falange média"],
+    [0.750,0.505,"Face dorsal da falange proximal"],[0.785,0.294,"Face dorsal da falange distal"],
+    [0.777,0.354,"Face dorsal da falange média"],[0.840,0.379,"Face dorsal da falange proximal"],
+    [0.852,0.350,"Face dorsal da falange distal"],[0.895,0.423,"Face dorsal da falange média"],
+    [0.930,0.389,"Face dorsal da falange proximal"],[0.918,0.404,"Face dorsal da falange distal"],
+    [0.862,0.327,"Face dorsal da falange média"],[0.872,0.633,"Face dorsal da falange proximal"],
+    [0.587,0.465,"Face dorsal da falange distal"],[0.570,0.412,"Face dorsal da falange proximal"],
+    [0.686,0.275,"Dorso da mão"],
+  ],
+  "12":[
+    [0.066,0.381,"Face palmar da falange distal"],[0.087,0.436,"Face palmar da falange proximal"],
+    [0.194,0.237,"Face palmar da falange distal"],[0.198,0.281,"Face palmar da falange média"],
+    [0.201,0.333,"Face palmar da falange proximal"],[0.303,0.222,"Face palmar da falange distal"],
+    [0.291,0.271,"Face palmar da falange média"],[0.280,0.331,"Face palmar da falange proximal"],
+    [0.362,0.327,"Face palmar da falange distal"],[0.387,0.264,"Face palmar da falange média"],
+    [0.370,0.307,"Face palmar da falange proximal"],[0.431,0.375,"Face palmar da falange distal"],
+    [0.405,0.399,"Face palmar da falange média"],[0.344,0.358,"Face palmar da falange proximal"],
+    [0.327,0.529,"Tenar"],[0.163,0.521,"Palmar média"],[0.355,0.726,"Hipotenar"],
+    [0.594,0.405,"Face dorsal da falange distal"],[0.572,0.386,"Face dorsal da falange média"],
+    [0.560,0.371,"Face dorsal da falange proximal"],[0.649,0.362,"Face dorsal da falange distal"],
+    [0.712,0.336,"Face dorsal da falange média"],[0.740,0.488,"Face dorsal da falange proximal"],
+    [0.791,0.340,"Face dorsal da falange distal"],[0.799,0.287,"Face dorsal da falange média"],
+    [0.704,0.275,"Face dorsal da falange proximal"],[0.921,0.394,"Face dorsal da falange distal"],
+    [0.902,0.448,"Face dorsal da falange média"],[0.805,0.256,"Face dorsal da falange proximal"],
+    [0.637,0.331,"Face dorsal da falange distal"],[0.828,0.637,"Face dorsal da falange proximal"],
+    [0.627,0.309,"Dorso da mão"],
+  ],
+};
+// Acha a âncora mais próxima do clique (em pixels, usando as dimensões
+// reais da imagem) dentro de um raio de 12% da largura da imagem - mesma
+// lógica/tolerância do Hoo (app/lesion_canvas.py: _ancora_mais_proxima).
+function detectarRegiao(esquemaId,xFrac,yFrac,imgW,imgH){
+  const ancoras=ANCORAS_REGIAO[esquemaId];
+  if(!ancoras||!imgW||!imgH) return "";
+  const limite=Math.pow(imgW*0.12,2);
+  let melhorNome="", melhorDist=null;
+  ancoras.forEach(([ax,ay,nome])=>{
+    const dx=(xFrac-ax)*imgW, dy=(yFrac-ay)*imgH;
+    const dist2=dx*dx+dy*dy;
+    if(dist2<=limite && (melhorDist===null || dist2<melhorDist)){ melhorDist=dist2; melhorNome=nome; }
+  });
+  return melhorNome;
+}
 const TIPOS_LESAO=[
   {id:"pc",rotulo:"Perfuro contusa",abrev:"PC",forma:"ponto",cor:"#e03131"},
   {id:"pc_chamuscamento",rotulo:"Perfuro contusa c/ chamuscamento",abrev:"PC",forma:"ponto",cor:"#e03131",borda:"#868e96"},
@@ -945,6 +1267,7 @@ function renderMarkersAtuais(){
     const tipo=TIPOS_LESAO.find(t=>t.id===l.tipoId); if(!tipo) return;
     const m=document.createElement("div"); m.className="lesao-marker";
     m.style.left=(l.x*100)+"%"; m.style.top=(l.y*100)+"%";
+    if(l.regiao) m.title=l.regiao;
     m.innerHTML=formaSvg(tipo,16)+`<span class="lesao-marker-num">${numeros[i]}</span>`;
     stage.appendChild(m);
   });
@@ -960,8 +1283,9 @@ function renderListaLesoes(){
     const tipo=TIPOS_LESAO.find(t=>t.id===l.tipoId);
     const esq=ESQUEMAS.find(e=>e.id===l.esquemaId);
     const row=document.createElement("div"); row.className="lesao-item";
+    const regiaoTxt = l.regiao ? l.regiao : "sem região";
     row.innerHTML=`<span>${formaSvg(tipo,18)}</span>
-      <span class="txt">Nº ${numeros[i]} — ${tipo.rotulo}${tipo.abrev?" ("+tipo.abrev+")":""}<small>${esq?esq.label:"—"}</small></span>
+      <span class="txt">Nº ${numeros[i]} — ${tipo.rotulo}${tipo.abrev?" ("+tipo.abrev+")":""}<small>${esq?esq.label:"—"} · <span class="regiao-edit" data-regiao="${i}" title="Clique para corrigir a região">${regiaoTxt}</span></small></span>
       <button class="rm" data-rm="${i}" aria-label="Remover"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>`;
     wrap.appendChild(row);
   });
@@ -969,13 +1293,29 @@ function renderListaLesoes(){
     cadaverAtivo().lesoes.splice(parseInt(b.dataset.rm,10),1);
     renderMarkersAtuais(); renderListaLesoes(); renderTextoLesoes(); dispararSalvamento();
   }));
+  wrap.querySelectorAll("[data-regiao]").forEach(span=>span.addEventListener("click",()=>{
+    const idx=parseInt(span.dataset.regiao,10);
+    const lesao=cadaverAtivo().lesoes[idx];
+    const input=document.createElement("input");
+    input.type="text"; input.className="regiao-input"; input.value=lesao.regiao||"";
+    span.replaceWith(input); input.focus(); input.select();
+    const confirmar=()=>{
+      lesao.regiao=input.value.trim();
+      renderMarkersAtuais(); renderListaLesoes(); renderTextoLesoes(); dispararSalvamento();
+    };
+    input.addEventListener("blur",confirmar);
+    input.addEventListener("keydown",ev=>{
+      if(ev.key==="Enter") input.blur();
+      if(ev.key==="Escape"){ input.removeEventListener("blur",confirmar); renderListaLesoes(); }
+    });
+  }));
 }
 function renderTextoLesoes(){
   document.getElementById("textoLesoes").textContent = cadaveres.map((c,ci)=>{
     const label="Cadáver "+(ci+1);
     if(c.lesoes.length===0) return `${label}: nenhuma lesão marcada.`;
     const numeros=numerosPorEsquema(c.lesoes);
-    const linhas=c.lesoes.map((l,i)=>{ const tipo=TIPOS_LESAO.find(t=>t.id===l.tipoId); const esq=ESQUEMAS.find(e=>e.id===l.esquemaId); return `  ${esq?esq.label:"—"} nº ${numeros[i]}: ${tipo.rotulo}${tipo.abrev?" ("+tipo.abrev+")":""}`; }).join("\n");
+    const linhas=c.lesoes.map((l,i)=>{ const tipo=TIPOS_LESAO.find(t=>t.id===l.tipoId); const esq=ESQUEMAS.find(e=>e.id===l.esquemaId); return `  ${esq?esq.label:"—"} nº ${numeros[i]}: ${tipo.rotulo}${tipo.abrev?" ("+tipo.abrev+")":""}${l.regiao?" — região "+l.regiao:""}`; }).join("\n");
     return `${label}:\n${linhas}`;
   }).join("\n\n");
 }
@@ -988,12 +1328,25 @@ function aplicarZoomPericia(){
 document.getElementById("periciaImg").addEventListener("load",aplicarZoomPericia);
 document.getElementById("periciaZoomMenos").addEventListener("click",()=>{ zoomPericia=Math.max(1,zoomPericia-0.5); aplicarZoomPericia(); });
 document.getElementById("periciaZoomMais").addEventListener("click",()=>{ zoomPericia=Math.min(3,zoomPericia+0.5); aplicarZoomPericia(); });
+function mostrarFeedbackRegiao(texto,ok){
+  const el=document.getElementById("periciaRegiaoFeedback");
+  el.textContent=texto; el.className="pericia-regiao-feedback "+(ok?"ok":"erro"); el.hidden=false;
+  clearTimeout(mostrarFeedbackRegiao._t);
+  mostrarFeedbackRegiao._t=setTimeout(()=>{ el.hidden=true; },3500);
+}
 document.getElementById("periciaStage").addEventListener("click",e=>{
   const rect=e.currentTarget.getBoundingClientRect();
   if(!rect.width||!rect.height) return;
   const x=Math.min(1,Math.max(0,(e.clientX-rect.left)/rect.width));
   const y=Math.min(1,Math.max(0,(e.clientY-rect.top)/rect.height));
-  cadaverAtivo().lesoes.push({esquemaId:esquemaAtivo, tipoId:tipoLesaoAtivo, x, y});
+  const img=document.getElementById("periciaImg");
+  const regiao=detectarRegiao(esquemaAtivo, x, y, img.naturalWidth, img.naturalHeight);
+  if(!regiao){
+    mostrarFeedbackRegiao("Toque dentro de uma área numerada do esquema para marcar a lesão.", false);
+    return;
+  }
+  cadaverAtivo().lesoes.push({esquemaId:esquemaAtivo, tipoId:tipoLesaoAtivo, x, y, regiao});
+  mostrarFeedbackRegiao("Região detectada: "+regiao, true);
   renderMarkersAtuais(); renderListaLesoes(); renderTextoLesoes(); dispararSalvamento();
 });
 document.getElementById("btnCopiarLesoes").addEventListener("click",()=>copiar(document.getElementById("textoLesoes").textContent));
@@ -1303,10 +1656,10 @@ function gerarRelatorioExcel(){
   });
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(itensRows), "Itens coletados");
 
-  const lesRows=[["Cadáver","Tipo de lesão","Esquema"]];
+  const lesRows=[["Cadáver","Tipo de lesão","Esquema","Região"]];
   cadaveres.forEach((c,ci)=>c.lesoes.forEach(l=>{
     const tipo=TIPOS_LESAO.find(t=>t.id===l.tipoId), esq=ESQUEMAS.find(e=>e.id===l.esquemaId);
-    lesRows.push(["Cadáver "+(ci+1), tipo?(tipo.rotulo+(tipo.abrev?" ("+tipo.abrev+")":"")):"", esq?esq.label:""]);
+    lesRows.push(["Cadáver "+(ci+1), tipo?(tipo.rotulo+(tipo.abrev?" ("+tipo.abrev+")":"")):"", esq?esq.label:"", l.regiao||""]);
   }));
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(lesRows), "Lesões");
 
@@ -1337,7 +1690,7 @@ function exportarLesoesParaHoo(){
     linhas.push("[LESOES]", "id\tesquema_id\tx_frac\ty_frac\ttipo\ttamanho_pct\tregiao\tnumero");
     const numeros=numerosPorEsquema(c.lesoes);
     c.lesoes.forEach((l,i)=>{
-      linhas.push(`${idCurto("les")}\t${instancia[l.esquemaId]}\t${l.x.toFixed(6)}\t${l.y.toFixed(6)}\t${l.tipoId}\t4.0\t\t${numeros[i]}`);
+      linhas.push(`${idCurto("les")}\t${instancia[l.esquemaId]}\t${l.x.toFixed(6)}\t${l.y.toFixed(6)}\t${l.tipoId}\t4.0\t${l.regiao||""}\t${numeros[i]}`);
     });
     const blob = new Blob(["﻿"+linhas.join("\r\n")+"\r\n"], {type:"text/plain;charset=utf-8"});
     const a = document.createElement("a");
