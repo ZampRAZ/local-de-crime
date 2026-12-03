@@ -171,6 +171,8 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .tipo-swatch[aria-current="true"]{border-color:var(--accent);color:var(--fg)}
 
 .pericia-zoom-row{display:flex;gap:8px;align-items:center;justify-content:center;margin-bottom:10px}
+.pericia-ativo-row{font-size:13px;color:var(--fg-muted);text-align:center;margin-bottom:8px;padding:7px 9px;background:var(--surface-alt);border-radius:9px}
+.pericia-ativo-row strong{color:var(--accent)}
 .pericia-zoom-row button{width:34px;height:34px;border-radius:9px;background:var(--surface-alt);border:1px solid var(--border);color:var(--fg);font-size:16px}
 .pericia-zoom-row span{font-size:12px;color:var(--fg-muted);min-width:42px;text-align:center}
 
@@ -178,6 +180,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .pericia-stage{position:relative;display:inline-block;line-height:0}
 .pericia-stage img{display:block;max-width:none;-webkit-user-drag:none;user-select:none}
 .lesao-marker{position:absolute;transform:translate(-50%,-50%);pointer-events:none;filter:drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff)}
+.lesao-marker-num{position:absolute;top:-6px;right:-9px;background:var(--accent);color:var(--accent-fg);border-radius:50%;min-width:14px;height:14px;padding:0 2px;font-size:9px;font-weight:700;display:flex;align-items:center;justify-content:center;line-height:1;filter:none}
 
 .lesao-list{display:flex;flex-direction:column;gap:6px}
 .lesao-item{display:flex;align-items:center;gap:9px;border:1px solid var(--border);border-radius:10px;padding:8px 10px;background:var(--surface-alt);font-size:13px}
@@ -396,6 +399,7 @@ dados ficam só neste aparelho
         <div class="tipo-palette" id="tipoPalette"></div>
       </div>
       <div class="card">
+        <div class="pericia-ativo-row">Marcando em: <strong id="periciaEsquemaAtivoLabel"></strong></div>
         <div class="pericia-zoom-row">
           <button type="button" id="periciaZoomMenos" aria-label="Diminuir zoom">−</button>
           <span id="periciaZoomLabel">100%</span>
@@ -505,6 +509,7 @@ dados ficam só neste aparelho
               </button>
             </div>
           </div>
+          <div id="camposExtras"></div>
           <div class="field">
             <label>Quantidade</label>
             <div class="qty-stepper">
@@ -526,6 +531,7 @@ dados ficam só neste aparelho
               <button class="btn btn-ghost" id="m-repetirLacre" type="button" style="flex:1">↩ Repetir lacre anterior</button>
             </div>
           </div>
+          <div class="lock-erro" id="m-erro" hidden></div>
           <button class="btn btn-primary btn-full" id="m-add" style="margin-top:4px">Adicionar item</button>
         </div>
       </div>
@@ -551,6 +557,8 @@ function qtdLabel(n,genero){ return (n<10?"0"+n:String(n))+" ("+extenso(n,genero
 const MESES=["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
 
 /* ---------- catálogos (estilo Hoo: categoria → tipo) ---------- */
+const CAMPO_CALIBRE = {chave:"calibre",label:"Calibre",placeholder:"ex.: .40"};
+const CAMPO_COR = {chave:"cor",label:"Cor",placeholder:"ex.: preto"};
 const CATALOGO_COLETAS = [
   {grupo:"Balística", itens:[
     {id:"proj_integro",genero:"m",sing:"Projétil íntegro",plur:"Projéteis íntegros"},
@@ -558,23 +566,36 @@ const CATALOGO_COLETAS = [
     {id:"proj_fragmentado",genero:"m",sing:"Projétil fragmentado",plur:"Projéteis fragmentados"},
     {id:"frag_proj",genero:"m",sing:"Fragmento de projétil",plur:"Fragmentos de projétil"},
     {id:"frag_camisa",genero:"m",sing:"Fragmento de camisa de projétil",plur:"Fragmentos de camisa de projétil"},
-    {id:"estojo",genero:"m",sing:"Estojo de cartucho",plur:"Estojos de cartucho"},
-    {id:"cart_integro",genero:"m",sing:"Cartucho íntegro (não deflagrado)",plur:"Cartuchos íntegros (não deflagrados)"},
-    {id:"cart_picotado",genero:"m",sing:"Cartucho picotado (falha de disparo)",plur:"Cartuchos picotados (falha de disparo)"},
+    {id:"estojo",genero:"m",sing:"Estojo de cartucho",plur:"Estojos de cartucho",campos:[CAMPO_CALIBRE]},
+    {id:"cart_integro",genero:"m",sing:"Cartucho íntegro (não deflagrado)",plur:"Cartuchos íntegros (não deflagrados)",campos:[CAMPO_CALIBRE]},
   ]},
   {grupo:"Armas", itens:[
-    {id:"arma_rev",genero:"f",sing:"Arma de fogo tipo revólver",plur:"Armas de fogo tipo revólver"},
-    {id:"arma_pist",genero:"f",sing:"Arma de fogo tipo pistola",plur:"Armas de fogo tipo pistola"},
+    {id:"arma_rev",genero:"f",sing:"Arma de fogo tipo revólver",plur:"Armas de fogo tipo revólver",
+      campos:[{chave:"marca",label:"Marca",placeholder:"ex.: Taurus",obrigatorio:true},{...CAMPO_CALIBRE,obrigatorio:true}]},
+    {id:"arma_pist",genero:"f",sing:"Arma de fogo tipo pistola",plur:"Armas de fogo tipo pistola",
+      campos:[{chave:"marca",label:"Marca",placeholder:"ex.: Taurus",obrigatorio:true},{...CAMPO_CALIBRE,obrigatorio:true}]},
   ]},
   {grupo:"Pertences", itens:[
-    {id:"documento",genero:"m",sing:"Documento",plur:"Documentos"},
-    {id:"carteira",genero:"f",sing:"Carteira",plur:"Carteiras"},
-    {id:"mochila",genero:"f",sing:"Mochila",plur:"Mochilas"},
-    {id:"bolsa",genero:"f",sing:"Bolsa",plur:"Bolsas"},
-    {id:"bone",genero:"m",sing:"Boné",plur:"Bonés"},
+    {id:"documento",genero:"m",sing:"Documento",plur:"Documentos",
+      campos:[{chave:"tipo",label:"Tipo de documento",tipo:"select",obrigatorio:true,
+        opcoes:["RG","CPF","Título de eleitor","Carteira funcional","Cartão de crédito"]}]},
+    {id:"carteira",genero:"f",sing:"Carteira",plur:"Carteiras",campos:[{...CAMPO_COR,obrigatorio:true}]},
+    {id:"mochila",genero:"f",sing:"Mochila",plur:"Mochilas",campos:[{...CAMPO_COR,obrigatorio:true}]},
+    {id:"bolsa",genero:"f",sing:"Bolsa",plur:"Bolsas",campos:[{...CAMPO_COR,obrigatorio:true}]},
+    {id:"bone",genero:"m",sing:"Boné",plur:"Bonés",campos:[{...CAMPO_COR,obrigatorio:true}]},
   ]},
   {grupo:"Celular", itens:[
-    {id:"celular",genero:"m",sing:"Celular",plur:"Celulares"},
+    {id:"celular",genero:"m",sing:"Celular",plur:"Celulares",campos:[
+      {chave:"marca",label:"Marca",placeholder:"ex.: Samsung",obrigatorio:true},
+      {...CAMPO_COR,obrigatorio:true},
+      {chave:"imei",label:"IMEI",placeholder:"opcional"},
+      {chave:"chips",label:"Quantos chips",tipo:"numero",placeholder:"opcional"},
+      {chave:"operadora",label:"Operadora(s)",placeholder:"opcional"},
+    ]},
+  ]},
+  {grupo:"Dinheiro", itens:[
+    {id:"moeda",genero:"f",sing:"Moeda",plur:"Moedas",campos:[{chave:"valor",label:"Valor",placeholder:"ex.: R$ 0,50",obrigatorio:true}]},
+    {id:"cedula",genero:"f",sing:"Cédula",plur:"Cédulas",campos:[{chave:"valor",label:"Valor",placeholder:"ex.: R$ 50,00",obrigatorio:true}]},
   ]},
   {grupo:"Armas brancas", itens:[
     {id:"faca",genero:"f",sing:"Faca",plur:"Facas"},
@@ -593,6 +614,13 @@ const CATALOGO_DNA = [
     {id:"outro",genero:"m",sing:"Outro material biológico",plur:"Outros materiais biológicos"},
   ]},
 ];
+// campos que valem pra qualquer tipo de item do coletor DNA (independe
+// do tipo escolhido) - cada swab precisa dizer de qual cadáver veio e
+// de qual superfície foi colhido.
+const CAMPOS_COLETOR_DNA = [
+  {chave:"cadaver",label:"Cadáver nº",tipo:"numero",valorPadrao:"1"},
+  {chave:"superficie",label:"Superfície onde foi coletado",placeholder:"ex.: maçaneta da porta"},
+];
 const CATALOGO_RESIDUO = [
   {grupo:"Pesquisa de resíduos (GSR)", itens:[
     {id:"mao_direita",genero:"m",sing:"Swab da mão direita (pesquisa de resíduos)",plur:"Swabs da mão direita (pesquisa de resíduos)"},
@@ -606,13 +634,25 @@ const ICONS = {
   "Pertences":'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 8h12l-1 12H7L6 8z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>',
   "Celular":'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>',
   "Armas brancas":'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20L16 8"/><path d="M13 5l4 4-2 2-4-4z"/></svg>',
+  "Dinheiro":'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="M12 7v10M9.5 9.5h3.2a2 2 0 0 1 0 4H9.5h3.2a2 2 0 0 1 0 4H9"/></svg>',
   "Outro":'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="6" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18" cy="12" r="1.4"/></svg>',
 };
 function achaTipoEm(catalogo,id){ for(const g of catalogo) for(const it of g.itens) if(it.id===id) return it; return null; }
+function camposPara(catalogo,it){
+  const col=Object.values(COLETORES).find(c=>c.catalogo===catalogo);
+  return [...((col&&col.camposColetor)||[]), ...(it.campos||[])];
+}
 function linhaItem(catalogo,o){
   const tipo=achaTipoEm(catalogo,o.tipoId);
   const base = o.tipoId==="outro" ? (o.desc||"Outro") : (o.qtd===1?tipo.sing:tipo.plur);
-  return qtdLabel(o.qtd,tipo.genero)+" "+base.toLowerCase();
+  let texto=qtdLabel(o.qtd,tipo.genero)+" "+base.toLowerCase();
+  const extras=o.extras||{};
+  camposPara(catalogo,tipo).forEach(c=>{
+    const v=extras[c.chave];
+    if(v!==undefined && v!==null && String(v).trim()!=="") texto+=", "+c.label.toLowerCase()+": "+v;
+  });
+  if(catalogo===CATALOGO_DNA) texto="Resid. "+texto;
+  return texto;
 }
 function agruparPorLacre(catalogo,itens){
   const mapa=new Map(); const ordem=[];
@@ -627,7 +667,7 @@ function agruparPorLacre(catalogo,itens){
 /* ---------- coletores (Coletas / DNA / Resíduos compartilham o mesmo motor) ---------- */
 const COLETORES = {
   coletas:{ catalogo:CATALOGO_COLETAS, listElId:"listaColetas", textElId:"textoColetas", ultimoLacre:"", itens:[] },
-  dna:{ catalogo:CATALOGO_DNA, listElId:"listaDna", textElId:"textoDna", ultimoLacre:"", itens:[] },
+  dna:{ catalogo:CATALOGO_DNA, listElId:"listaDna", textElId:"textoDna", ultimoLacre:"", itens:[], camposColetor:CAMPOS_COLETOR_DNA },
   residuo:{ catalogo:CATALOGO_RESIDUO, listElId:"listaResiduo", textElId:"textoResiduo", ultimoLacre:"", itens:[] },
 };
 
@@ -703,7 +743,27 @@ function selecionarTipo(it){
   document.getElementById("m-outro").value="";
   document.getElementById("m-lacre").value="";
   document.getElementById("m-repetirLacre").disabled = !COLETORES[addState.collector].ultimoLacre;
+  document.getElementById("m-erro").hidden=true;
+  renderCamposExtras(it);
   atualizarPreviewModal();
+}
+function renderCamposExtras(it){
+  const wrap=document.getElementById("camposExtras"); wrap.innerHTML="";
+  const campos=camposPara(COLETORES[addState.collector].catalogo, it);
+  campos.forEach(c=>{
+    const div=document.createElement("div"); div.className="field";
+    const req=c.obrigatorio?" *":"";
+    let campoHtml;
+    if(c.tipo==="select"){
+      campoHtml=`<select id="extra-${c.chave}"><option value="">Selecione…</option>`+
+        c.opcoes.map(op=>`<option value="${op}">${op}</option>`).join("")+`</select>`;
+    } else {
+      const tipoInput = c.tipo==="numero" ? "number" : "text";
+      campoHtml=`<input type="${tipoInput}" id="extra-${c.chave}" placeholder="${c.placeholder||""}" value="${c.valorPadrao||""}">`;
+    }
+    div.innerHTML=`<label for="extra-${c.chave}">${c.label}${req}</label>${campoHtml}`;
+    wrap.appendChild(div);
+  });
 }
 function atualizarPreviewModal(){
   const it=achaTipoEm(COLETORES[addState.collector].catalogo, addState.tipoId);
@@ -728,10 +788,21 @@ document.getElementById("m-qtd").addEventListener("input",atualizarPreviewModal)
 document.getElementById("m-repetirLacre").addEventListener("click",()=>{ document.getElementById("m-lacre").value=COLETORES[addState.collector].ultimoLacre||""; });
 document.getElementById("m-add").addEventListener("click",()=>{
   const col=COLETORES[addState.collector];
+  const it=achaTipoEm(col.catalogo, addState.tipoId);
+  const campos=camposPara(col.catalogo, it);
+  const extras={}; let faltando=null;
+  campos.forEach(c=>{
+    const v=document.getElementById("extra-"+c.chave).value.trim();
+    if(c.obrigatorio && !v && !faltando) faltando=c.label;
+    if(v) extras[c.chave]=v;
+  });
+  const erro=document.getElementById("m-erro");
+  if(faltando){ erro.textContent="Preencha o campo \""+faltando+"\"."; erro.hidden=false; return; }
+  erro.hidden=true;
   const qtd=Math.max(1,Math.min(99,parseInt(document.getElementById("m-qtd").value||"1",10)));
   const lacre=document.getElementById("m-lacre").value.trim();
   const desc = addState.tipoId==="outro" ? (document.getElementById("m-outro").value.trim()||"Outro") : null;
-  col.itens.push({tipoId:addState.tipoId, qtd, lacre, desc});
+  col.itens.push({tipoId:addState.tipoId, qtd, lacre, desc, extras});
   if(lacre) col.ultimoLacre=lacre;
   renderLista(addState.collector); renderTexto(addState.collector);
   dispararSalvamento(); fecharModal();
@@ -844,6 +915,8 @@ function renderEsquemaPicker(){
     });
     wrap.appendChild(b);
   });
+  const ativo=ESQUEMAS.find(e=>e.id===esquemaAtivo);
+  document.getElementById("periciaEsquemaAtivoLabel").textContent = ativo ? ativo.label : "—";
 }
 function renderTipoPalette(){
   const wrap=document.getElementById("tipoPalette"); wrap.innerHTML="";
@@ -855,15 +928,24 @@ function renderTipoPalette(){
     wrap.appendChild(b);
   });
 }
+// numera cada lesão dentro do seu próprio esquema (reinicia a cada
+// desenho/esquema, igual ao Hoo) - não é um índice corrido entre
+// esquemas diferentes, senão o número exibido não bate com "a Nª lesão
+// deste desenho" que é como se referencia no laudo.
+function numerosPorEsquema(lesoes){
+  const contagem={};
+  return lesoes.map(l=>{ contagem[l.esquemaId]=(contagem[l.esquemaId]||0)+1; return contagem[l.esquemaId]; });
+}
 function renderMarkersAtuais(){
   const stage=document.getElementById("periciaStage");
   stage.querySelectorAll(".lesao-marker").forEach(m=>m.remove());
-  cadaverAtivo().lesoes.forEach(l=>{
+  const numeros=numerosPorEsquema(cadaverAtivo().lesoes);
+  cadaverAtivo().lesoes.forEach((l,i)=>{
     if(l.esquemaId!==esquemaAtivo) return;
     const tipo=TIPOS_LESAO.find(t=>t.id===l.tipoId); if(!tipo) return;
     const m=document.createElement("div"); m.className="lesao-marker";
     m.style.left=(l.x*100)+"%"; m.style.top=(l.y*100)+"%";
-    m.innerHTML=formaSvg(tipo,16);
+    m.innerHTML=formaSvg(tipo,16)+`<span class="lesao-marker-num">${numeros[i]}</span>`;
     stage.appendChild(m);
   });
 }
@@ -873,12 +955,13 @@ function renderListaLesoes(){
   const lesoesAtivo=cadaverAtivo().lesoes;
   const wrap=document.getElementById("listaLesoes"); wrap.innerHTML="";
   if(lesoesAtivo.length===0){ wrap.innerHTML='<div class="empty-hint">Nenhuma lesão marcada ainda neste cadáver.</div>'; return; }
+  const numeros=numerosPorEsquema(lesoesAtivo);
   lesoesAtivo.forEach((l,i)=>{
     const tipo=TIPOS_LESAO.find(t=>t.id===l.tipoId);
     const esq=ESQUEMAS.find(e=>e.id===l.esquemaId);
     const row=document.createElement("div"); row.className="lesao-item";
     row.innerHTML=`<span>${formaSvg(tipo,18)}</span>
-      <span class="txt">${tipo.rotulo}${tipo.abrev?" ("+tipo.abrev+")":""}<small>${esq?esq.label:"—"}</small></span>
+      <span class="txt">Nº ${numeros[i]} — ${tipo.rotulo}${tipo.abrev?" ("+tipo.abrev+")":""}<small>${esq?esq.label:"—"}</small></span>
       <button class="rm" data-rm="${i}" aria-label="Remover"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>`;
     wrap.appendChild(row);
   });
@@ -891,7 +974,8 @@ function renderTextoLesoes(){
   document.getElementById("textoLesoes").textContent = cadaveres.map((c,ci)=>{
     const label="Cadáver "+(ci+1);
     if(c.lesoes.length===0) return `${label}: nenhuma lesão marcada.`;
-    const linhas=c.lesoes.map((l,i)=>{ const tipo=TIPOS_LESAO.find(t=>t.id===l.tipoId); const esq=ESQUEMAS.find(e=>e.id===l.esquemaId); return `  ${i+1}. ${tipo.rotulo}${tipo.abrev?" ("+tipo.abrev+")":""} — ${esq?esq.label:"—"}`; }).join("\n");
+    const numeros=numerosPorEsquema(c.lesoes);
+    const linhas=c.lesoes.map((l,i)=>{ const tipo=TIPOS_LESAO.find(t=>t.id===l.tipoId); const esq=ESQUEMAS.find(e=>e.id===l.esquemaId); return `  ${esq?esq.label:"—"} nº ${numeros[i]}: ${tipo.rotulo}${tipo.abrev?" ("+tipo.abrev+")":""}`; }).join("\n");
     return `${label}:\n${linhas}`;
   }).join("\n\n");
 }
@@ -1251,8 +1335,9 @@ function exportarLesoesParaHoo(){
       linhas.push(`${instancia[webId]}\t${MAPA_ESQUEMA_HOO[webId]||webId}\t\t${i+1}`);
     });
     linhas.push("[LESOES]", "id\tesquema_id\tx_frac\ty_frac\ttipo\ttamanho_pct\tregiao\tnumero");
+    const numeros=numerosPorEsquema(c.lesoes);
     c.lesoes.forEach((l,i)=>{
-      linhas.push(`${idCurto("les")}\t${instancia[l.esquemaId]}\t${l.x.toFixed(6)}\t${l.y.toFixed(6)}\t${l.tipoId}\t4.0\t\t${i+1}`);
+      linhas.push(`${idCurto("les")}\t${instancia[l.esquemaId]}\t${l.x.toFixed(6)}\t${l.y.toFixed(6)}\t${l.tipoId}\t4.0\t\t${numeros[i]}`);
     });
     const blob = new Blob(["﻿"+linhas.join("\r\n")+"\r\n"], {type:"text/plain;charset=utf-8"});
     const a = document.createElement("a");
