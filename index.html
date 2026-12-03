@@ -392,6 +392,11 @@ dados ficam só neste aparelho
         <div class="resumo-box" id="textoLesoes"></div>
         <div class="btn-row"><button class="btn btn-ghost" id="btnCopiarLesoes">Copiar texto</button></div>
       </div>
+      <div class="card">
+        <h3>Exportar para o Hoo</h3>
+        <p class="disclaimer" style="padding-top:0">Gera um arquivo .txt por cadáver (com lesões) pra importar no Organizador de Fotos (Hoo) no computador.</p>
+        <div class="btn-row"><button class="btn btn-primary" id="btnExportarHoo">Exportar lesões (.txt)</button></div>
+      </div>
     </section>
 
     <section class="panel" id="panel-resumo" data-panel hidden>
@@ -733,8 +738,8 @@ const ESQUEMAS=[
 ];
 const TIPOS_LESAO=[
   {id:"pc",rotulo:"Perfuro contusa",abrev:"PC",forma:"ponto",cor:"#e03131"},
-  {id:"pc_cham",rotulo:"Perfuro contusa c/ chamuscamento",abrev:"PC",forma:"ponto",cor:"#e03131",borda:"#868e96"},
-  {id:"pc_esf",rotulo:"Perfuro contusa c/ esfumaçamento",abrev:"PC",forma:"ponto",cor:"#e03131",borda:"#000000"},
+  {id:"pc_chamuscamento",rotulo:"Perfuro contusa c/ chamuscamento",abrev:"PC",forma:"ponto",cor:"#e03131",borda:"#868e96"},
+  {id:"pc_esfumacamento",rotulo:"Perfuro contusa c/ esfumaçamento",abrev:"PC",forma:"ponto",cor:"#e03131",borda:"#000000"},
   {id:"contusa",rotulo:"Contusa",forma:"circulo",cor:"#f1c40f"},
   {id:"cortocontusa",rotulo:"Cortocontusa",forma:"estrela",cor:"#1971c2"},
   {id:"escoriacao",rotulo:"Escoriação",forma:"linhas",cor:"#2f9e44"},
@@ -1164,6 +1169,39 @@ function gerarRelatorioExcel(){
   XLSX.writeFile(wb, "ocorrencia_"+dataArq+".xlsx");
 }
 document.getElementById("btnBaixarExcel").addEventListener("click",gerarRelatorioExcel);
+
+/* ---------- exportar lesões pro Hoo (arquivo texto, mesmo formato de secoes do sidecar) ---------- */
+const MAPA_ESQUEMA_HOO = {
+  "01":"cabeca_anterior", "02":"cabeca_lateral_direita", "03":"cabeca_lateral_esquerda",
+  "04":"corpo_anterior_masculino", "05":"corpo_posterior", "06":"corpo_anterior_feminino",
+  "07":"corpo_lateral_direita", "08":"corpo_lateral_esquerda", "09":"membros_inferiores_mediais",
+  "10":"pavilhoes_auriculares", "11":"mao_direita", "12":"mao_esquerda",
+};
+function idCurto(prefixo){ return prefixo+"_"+Math.random().toString(36).slice(2,10); }
+function exportarLesoesParaHoo(){
+  const comLesoes = cadaveres.filter(c=>c.lesoes.length>0);
+  if(comLesoes.length===0){ return; }
+  comLesoes.forEach((c,ci)=>{
+    const idxReal = cadaveres.indexOf(c);
+    const linhas = ["# SGFP-IMPORT-LESOES v1", "[ESQUEMAS]", "id\tesquema_tipo_id\ttopico_id\tordem"];
+    const instancia={};
+    c.lesoes.forEach(l=>{ if(!instancia[l.esquemaId]) instancia[l.esquemaId]=idCurto("esq"); });
+    Object.keys(instancia).forEach((webId,i)=>{
+      linhas.push(`${instancia[webId]}\t${MAPA_ESQUEMA_HOO[webId]||webId}\t\t${i+1}`);
+    });
+    linhas.push("[LESOES]", "id\tesquema_id\tx_frac\ty_frac\ttipo\ttamanho_pct\tregiao\tnumero");
+    c.lesoes.forEach((l,i)=>{
+      linhas.push(`${idCurto("les")}\t${instancia[l.esquemaId]}\t${l.x.toFixed(6)}\t${l.y.toFixed(6)}\t${l.tipoId}\t4.0\t\t${i+1}`);
+    });
+    const blob = new Blob(["﻿"+linhas.join("\r\n")+"\r\n"], {type:"text/plain;charset=utf-8"});
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "lesoes_hoo_cadaver"+(idxReal+1)+".txt";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href), 2000);
+  });
+}
+document.getElementById("btnExportarHoo").addEventListener("click",exportarLesoesParaHoo);
 
 /* ---------- inicialização: abre a ocorrência atual, a tela de lista, ou cria a 1ª (exemplo) ---------- */
 (function initOcorrencias(){
