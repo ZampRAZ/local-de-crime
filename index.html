@@ -147,6 +147,12 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .occ-row-del.confirmando{background:var(--danger);color:#fff;border-color:var(--danger)}
 .occ-row-del svg{width:15px;height:15px}
 
+.cadaver-picker{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
+.cadaver-chip{flex:none;display:flex;align-items:center;gap:7px;padding:9px 14px;border-radius:999px;border:2px solid var(--border);background:var(--surface-alt);color:var(--fg-muted);font-size:13px;font-weight:600;white-space:nowrap}
+.cadaver-chip[aria-current="true"]{border-color:var(--accent);color:var(--accent);background:var(--surface)}
+.cadaver-chip .rm{display:inline-flex;opacity:.6;font-weight:400}
+.cadaver-add{flex:none;width:38px;height:38px;border-radius:999px;background:var(--accent);color:var(--accent-fg);border:none;font-size:18px;display:flex;align-items:center;justify-content:center}
+
 .esquema-picker{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
 .esquema-thumb{flex:none;width:62px;display:flex;flex-direction:column;align-items:center;gap:4px;background:none;border:none;color:var(--fg-muted);font-size:10px;text-align:center}
 .esquema-thumb img{width:54px;height:68px;object-fit:contain;border-radius:8px;border:2px solid var(--border);background:#fff}
@@ -353,6 +359,10 @@ dados ficam só neste aparelho
 
     <section class="panel" id="panel-pericia" data-panel hidden>
       <div class="card">
+        <h3>Cadáver</h3>
+        <div class="cadaver-picker" id="cadaverPicker"></div>
+      </div>
+      <div class="card">
         <h3>Esquema anatômico</h3>
         <div class="esquema-picker" id="esquemaPicker"></div>
       </div>
@@ -374,7 +384,7 @@ dados ficam só neste aparelho
         <p class="disclaimer" style="padding-top:8px">Toque no desenho para marcar o tipo de lesão escolhido acima. Use os botões de zoom para marcar com mais precisão.</p>
       </div>
       <div class="card">
-        <h3>Lesões marcadas</h3>
+        <h3 id="lesoesHeading">Lesões marcadas</h3>
         <div class="lesao-list" id="listaLesoes"></div>
       </div>
       <div class="card">
@@ -751,7 +761,37 @@ function formaSvg(tipo,size){
   return `<svg width="${size}" height="${size}" viewBox="0 0 20 20">${inner}</svg>`;
 }
 let esquemaAtivo=ESQUEMAS[0].id, tipoLesaoAtivo=TIPOS_LESAO[0].id, zoomPericia=1;
-let lesoes=[];
+let cadaveres=[{id:"cad_"+Date.now(), lesoes:[]}];
+let cadaverAtivoId=cadaveres[0].id;
+function cadaverAtivo(){ return cadaveres.find(c=>c.id===cadaverAtivoId) || cadaveres[0]; }
+function renderCadaverPicker(){
+  const wrap=document.getElementById("cadaverPicker"); wrap.innerHTML="";
+  cadaveres.forEach((c,i)=>{
+    const b=document.createElement("button"); b.type="button"; b.className="cadaver-chip";
+    b.setAttribute("aria-current", c.id===cadaverAtivoId ? "true":"false");
+    b.innerHTML=`<span>Cadáver ${i+1}</span>`+(cadaveres.length>1?'<span class="rm" data-rm-cad="'+c.id+'">✕</span>':"");
+    b.addEventListener("click",()=>{
+      cadaverAtivoId=c.id;
+      renderCadaverPicker(); renderMarkersAtuais(); renderListaLesoes(); renderTextoLesoes();
+    });
+    wrap.appendChild(b);
+    const rm=b.querySelector("[data-rm-cad]");
+    if(rm) rm.addEventListener("click",e=>{
+      e.stopPropagation();
+      if(cadaveres.length<=1) return;
+      cadaveres=cadaveres.filter(x=>x.id!==c.id);
+      if(cadaverAtivoId===c.id) cadaverAtivoId=cadaveres[0].id;
+      renderCadaverPicker(); renderMarkersAtuais(); renderListaLesoes(); renderTextoLesoes(); dispararSalvamento();
+    });
+  });
+  const addBtn=document.createElement("button"); addBtn.type="button"; addBtn.className="cadaver-add"; addBtn.setAttribute("aria-label","Adicionar cadáver"); addBtn.textContent="+";
+  addBtn.addEventListener("click",()=>{
+    const novo={id:"cad_"+Date.now()+"_"+Math.random().toString(36).slice(2,5), lesoes:[]};
+    cadaveres.push(novo); cadaverAtivoId=novo.id;
+    renderCadaverPicker(); renderMarkersAtuais(); renderListaLesoes(); renderTextoLesoes(); dispararSalvamento();
+  });
+  wrap.appendChild(addBtn);
+}
 function renderEsquemaPicker(){
   const wrap=document.getElementById("esquemaPicker"); wrap.innerHTML="";
   ESQUEMAS.forEach(esq=>{
@@ -779,7 +819,7 @@ function renderTipoPalette(){
 function renderMarkersAtuais(){
   const stage=document.getElementById("periciaStage");
   stage.querySelectorAll(".lesao-marker").forEach(m=>m.remove());
-  lesoes.forEach(l=>{
+  cadaverAtivo().lesoes.forEach(l=>{
     if(l.esquemaId!==esquemaAtivo) return;
     const tipo=TIPOS_LESAO.find(t=>t.id===l.tipoId); if(!tipo) return;
     const m=document.createElement("div"); m.className="lesao-marker";
@@ -789,9 +829,12 @@ function renderMarkersAtuais(){
   });
 }
 function renderListaLesoes(){
+  const idxAtivo=cadaveres.findIndex(c=>c.id===cadaverAtivoId);
+  document.getElementById("lesoesHeading").textContent="Lesões marcadas — Cadáver "+(idxAtivo+1);
+  const lesoesAtivo=cadaverAtivo().lesoes;
   const wrap=document.getElementById("listaLesoes"); wrap.innerHTML="";
-  if(lesoes.length===0){ wrap.innerHTML='<div class="empty-hint">Nenhuma lesão marcada ainda.</div>'; return; }
-  lesoes.forEach((l,i)=>{
+  if(lesoesAtivo.length===0){ wrap.innerHTML='<div class="empty-hint">Nenhuma lesão marcada ainda neste cadáver.</div>'; return; }
+  lesoesAtivo.forEach((l,i)=>{
     const tipo=TIPOS_LESAO.find(t=>t.id===l.tipoId);
     const esq=ESQUEMAS.find(e=>e.id===l.esquemaId);
     const row=document.createElement("div"); row.className="lesao-item";
@@ -801,14 +844,17 @@ function renderListaLesoes(){
     wrap.appendChild(row);
   });
   wrap.querySelectorAll("[data-rm]").forEach(b=>b.addEventListener("click",()=>{
-    lesoes.splice(parseInt(b.dataset.rm,10),1);
+    cadaverAtivo().lesoes.splice(parseInt(b.dataset.rm,10),1);
     renderMarkersAtuais(); renderListaLesoes(); renderTextoLesoes(); dispararSalvamento();
   }));
 }
 function renderTextoLesoes(){
-  document.getElementById("textoLesoes").textContent = lesoes.length
-    ? lesoes.map((l,i)=>{ const tipo=TIPOS_LESAO.find(t=>t.id===l.tipoId); const esq=ESQUEMAS.find(e=>e.id===l.esquemaId); return `${i+1}. ${tipo.rotulo}${tipo.abrev?" ("+tipo.abrev+")":""} — ${esq?esq.label:"—"}`; }).join("\n")
-    : "Nenhuma lesão marcada ainda.";
+  document.getElementById("textoLesoes").textContent = cadaveres.map((c,ci)=>{
+    const label="Cadáver "+(ci+1);
+    if(c.lesoes.length===0) return `${label}: nenhuma lesão marcada.`;
+    const linhas=c.lesoes.map((l,i)=>{ const tipo=TIPOS_LESAO.find(t=>t.id===l.tipoId); const esq=ESQUEMAS.find(e=>e.id===l.esquemaId); return `  ${i+1}. ${tipo.rotulo}${tipo.abrev?" ("+tipo.abrev+")":""} — ${esq?esq.label:"—"}`; }).join("\n");
+    return `${label}:\n${linhas}`;
+  }).join("\n\n");
 }
 function aplicarZoomPericia(){
   const vp=document.getElementById("periciaViewport"), img=document.getElementById("periciaImg");
@@ -824,11 +870,11 @@ document.getElementById("periciaStage").addEventListener("click",e=>{
   if(!rect.width||!rect.height) return;
   const x=Math.min(1,Math.max(0,(e.clientX-rect.left)/rect.width));
   const y=Math.min(1,Math.max(0,(e.clientY-rect.top)/rect.height));
-  lesoes.push({esquemaId:esquemaAtivo, tipoId:tipoLesaoAtivo, x, y});
+  cadaverAtivo().lesoes.push({esquemaId:esquemaAtivo, tipoId:tipoLesaoAtivo, x, y});
   renderMarkersAtuais(); renderListaLesoes(); renderTextoLesoes(); dispararSalvamento();
 });
 document.getElementById("btnCopiarLesoes").addEventListener("click",()=>copiar(document.getElementById("textoLesoes").textContent));
-renderEsquemaPicker(); renderTipoPalette();
+renderCadaverPicker(); renderEsquemaPicker(); renderTipoPalette();
 document.getElementById("periciaImg").src=ESQUEMAS[0].file;
 
 /* ---------- ditado por voz (campo a campo, nunca a frase inteira) ---------- */
@@ -887,7 +933,7 @@ function estadoAtualParaObjeto(){
       dna:{itens:COLETORES.dna.itens, ultimoLacre:COLETORES.dna.ultimoLacre},
       residuo:{itens:COLETORES.residuo.itens, ultimoLacre:COLETORES.residuo.ultimoLacre},
     },
-    lesoes:lesoes,
+    cadaveres:cadaveres,
   };
 }
 function salvarEstadoAtual(){
@@ -917,8 +963,10 @@ function carregarOcorrencia(id){
     COLETORES[k].itens=c.itens||[]; COLETORES[k].ultimoLacre=c.ultimoLacre||"";
     renderLista(k); renderTexto(k);
   });
-  lesoes=o.lesoes||[];
-  renderMarkersAtuais(); renderListaLesoes(); renderTextoLesoes();
+  cadaveres = o.cadaveres && o.cadaveres.length ? o.cadaveres
+    : [{id:"cad_"+Date.now(), lesoes:o.lesoes||[]}];
+  cadaverAtivoId=cadaveres[0].id;
+  renderCadaverPicker(); renderMarkersAtuais(); renderListaLesoes(); renderTextoLesoes();
   atualizarTituloOcorrencia();
   mostrarTela("form");
 }
@@ -936,8 +984,9 @@ function novaOcorrencia(){
   document.getElementById("f-numero").value="";
   document.getElementById("f-cidade").value="";
   ["coletas","dna","residuo"].forEach(k=>{ COLETORES[k].itens=[]; COLETORES[k].ultimoLacre=""; renderLista(k); renderTexto(k); });
-  lesoes=[];
-  renderMarkersAtuais(); renderListaLesoes(); renderTextoLesoes();
+  cadaveres=[{id:"cad_"+Date.now(), lesoes:[]}];
+  cadaverAtivoId=cadaveres[0].id;
+  renderCadaverPicker(); renderMarkersAtuais(); renderListaLesoes(); renderTextoLesoes();
   salvarEstadoAtual();
   mostrarTela("form");
 }
