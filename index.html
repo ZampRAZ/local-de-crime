@@ -414,6 +414,14 @@ dados ficam só neste aparelho
         </div>
       </div>
 
+      <div class="card">
+        <h3>Relatório em Excel</h3>
+        <p class="disclaimer" style="padding-top:0">Gera um arquivo .xlsx pra baixar no celular, com a linha pronta pra planilha e mais duas abas de apoio (itens coletados e lesões).</p>
+        <div class="btn-row">
+          <button class="btn btn-primary" id="btnBaixarExcel">Baixar relatório (.xlsx)</button>
+        </div>
+      </div>
+
       <p class="disclaimer">Os dados ficam salvos neste aparelho. Backup e envio automático ainda não implementados neste protótipo.</p>
     </section>
 
@@ -495,6 +503,7 @@ dados ficam só neste aparelho
   </div>
 </div>
 
+<script src="xlsx.full.min.js"></script>
 <script>
 /* ---------- extenso por gênero ---------- */
 function extenso(n,genero){
@@ -1122,10 +1131,39 @@ function renderResumo(){
   agruparPorLacre(col.catalogo,col.itens).forEach(g=>{ vals.push(g.lacre==="sem lacre"?"":g.lacre); vals.push(g.texto); });
   document.getElementById("tsvPreview").textContent = vals.join(" · ");
   document.getElementById("tsvPreview").dataset.tsv = vals.join("\t");
+  ultimaLinhaPlanilha = vals;
 }
+let ultimaLinhaPlanilha=[];
 renderResumo();
 document.getElementById("btnCopiarTexto").addEventListener("click",()=>copiar(document.getElementById("resumoTexto").textContent));
 document.getElementById("btnCopiarTsv").addEventListener("click",()=>copiar(document.getElementById("tsvPreview").dataset.tsv||""));
+
+/* ---------- relatório em Excel (.xlsx), gerado e baixado inteiramente no aparelho ---------- */
+function gerarRelatorioExcel(){
+  const wb = XLSX.utils.book_new();
+
+  const nGrupos = Math.max(0, Math.floor((ultimaLinhaPlanilha.length-13)/2));
+  const header = ["Dia","Mês","Ano","Chegada","Coordenadas","Nome prev","RE/RG","VTR/parentesco","Rua","Numeral","cidade","Diretor","Fotógrafo"];
+  for(let i=1;i<=nGrupos;i++){ header.push("Lacre "+i, "Descrição "+i); }
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([header, ultimaLinhaPlanilha]), "Ocorrência");
+
+  const itensRows=[["Categoria","Item","Lacre"]];
+  [["Coletas",COLETORES.coletas],["DNA",COLETORES.dna],["Resíduos",COLETORES.residuo]].forEach(([label,col])=>{
+    col.itens.forEach(o=>itensRows.push([label, linhaItem(col.catalogo,o), o.lacre||""]));
+  });
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(itensRows), "Itens coletados");
+
+  const lesRows=[["Cadáver","Tipo de lesão","Esquema"]];
+  cadaveres.forEach((c,ci)=>c.lesoes.forEach(l=>{
+    const tipo=TIPOS_LESAO.find(t=>t.id===l.tipoId), esq=ESQUEMAS.find(e=>e.id===l.esquemaId);
+    lesRows.push(["Cadáver "+(ci+1), tipo?(tipo.rotulo+(tipo.abrev?" ("+tipo.abrev+")":"")):"", esq?esq.label:""]);
+  }));
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(lesRows), "Lesões");
+
+  const dataArq = document.getElementById("f-chegada").value ? document.getElementById("f-chegada").value.slice(0,10) : "sem-data";
+  XLSX.writeFile(wb, "ocorrencia_"+dataArq+".xlsx");
+}
+document.getElementById("btnBaixarExcel").addEventListener("click",gerarRelatorioExcel);
 
 /* ---------- inicialização: abre a ocorrência atual, a tela de lista, ou cria a 1ª (exemplo) ---------- */
 (function initOcorrencias(){
