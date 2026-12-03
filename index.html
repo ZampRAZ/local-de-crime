@@ -1,0 +1,1097 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Local de Crime</title>
+<style>
+/* layout: phone-frame app — sticky top bar + bottom tab bar; content is a stack of "report form" cards per panel; a shared bottom-sheet modal drives the Hoo-style categoria→tipo→campos add flow for every collector tab */
+:root{
+  --bg:#eef1f4; --surface:#ffffff; --surface-alt:#e4e8ec; --border:#d2d8dd;
+  --fg:#15202b; --fg-muted:#5c6b78;
+  --accent:#1d4f91; --accent-fg:#ffffff;
+  --seal:#9a6b05; --seal-bg:#f7e7c2; --seal-border:#d9ad4c;
+  --ok:#1f7a4d; --danger:#b3261e;
+  --font-display:'Space Grotesk',sans-serif; --font-body:'Inter',sans-serif; --font-mono:'IBM Plex Mono',monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0e141b; --surface:#162029; --surface-alt:#1d2932; --border:#28343d;
+    --fg:#eef3f6; --fg-muted:#93a3ad;
+    --accent:#5b8fd4; --accent-fg:#0e141b;
+    --seal:#e3b23c; --seal-bg:#2b2410; --seal-border:#6b531c;
+    --ok:#4ad295; --danger:#ff6b61;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0e141b; --surface:#162029; --surface-alt:#1d2932; --border:#28343d;
+  --fg:#eef3f6; --fg-muted:#93a3ad;
+  --accent:#5b8fd4; --accent-fg:#0e141b;
+  --seal:#e3b23c; --seal-bg:#2b2410; --seal-border:#6b531c;
+  --ok:#4ad295; --danger:#ff6b61;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--font-body);display:flex;justify-content:center}
+.app{width:100%;max-width:460px;min-height:600px;display:flex;flex-direction:column;background:var(--bg)}
+h1,h2,h3,.disp{font-family:var(--font-display);letter-spacing:-.01em}
+.mono{font-family:var(--font-mono)}
+button{font-family:inherit;cursor:pointer}
+
+.topbar{position:sticky;top:env(safe-area-inset-top,0px);z-index:10;background:var(--accent);color:var(--accent-fg);
+  padding-block:10px 8px;padding-left:max(14px,env(safe-area-inset-left,0px));padding-right:max(14px,env(safe-area-inset-right,0px))}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--accent)}
+.topbar-row{display:flex;align-items:center;gap:10px}
+.icon-btn{width:38px;height:38px;flex:none;border-radius:10px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.08);color:var(--accent-fg);display:flex;align-items:center;justify-content:center}
+.icon-btn svg{width:19px;height:19px}
+.topbar-title{flex:1;min-width:0;line-height:1.2}
+.topbar-title .label{display:block;font-size:10px;letter-spacing:.07em;text-transform:uppercase;opacity:.75}
+.topbar-title .name{display:block;font-family:var(--font-display);font-size:16px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.save-status{display:flex;align-items:center;gap:6px;font-size:11.5px;opacity:.9;margin-top:6px}
+.save-status .dot{width:7px;height:7px;border-radius:50%;background:var(--ok);flex:none}
+.save-status.saving .dot{background:#e3b23c}
+
+.content{flex:1;overflow-y:auto;padding:14px max(14px,env(safe-area-inset-right,0px)) 18px max(14px,env(safe-area-inset-left,0px))}
+.example-badge{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--fg-muted);border:1px dashed var(--border);border-radius:999px;padding:3px 9px;margin-bottom:12px}
+
+.card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:14px;margin-bottom:12px}
+.card h3{font-size:13px;margin:0 0 10px;color:var(--fg-muted);text-transform:uppercase;letter-spacing:.06em;font-weight:600}
+.card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:0}
+.card-head h3{margin:0}
+.field{margin-bottom:10px}
+.field:last-child{margin-bottom:0}
+.field label{display:block;font-size:12.5px;color:var(--fg-muted);margin-bottom:4px}
+.field input[type=text],.field input[type=number],.field input[type=datetime-local],.field select,.field textarea{
+  width:100%;background:var(--surface-alt);border:1px solid var(--border);border-radius:9px;padding:10px 11px;font-size:15px;color:var(--fg)}
+.row2{display:flex;gap:8px}
+.row2>.field{flex:1;min-width:0}
+.row2 select{width:auto;min-width:72px}
+
+.btn{border-radius:10px;padding:10px 14px;font-size:14px;font-weight:600;border:1px solid transparent;display:inline-flex;align-items:center;gap:7px;justify-content:center}
+.btn-primary{background:var(--accent);color:var(--accent-fg)}
+.btn-ghost{background:var(--surface-alt);color:var(--fg);border-color:var(--border)}
+.btn-full{width:100%}
+.btn:disabled{opacity:.45;cursor:default}
+.btn svg{width:16px;height:16px}
+.btn-sm{padding:8px 13px;font-size:13px}
+
+.gps-row{display:flex;gap:8px;align-items:stretch}
+.gps-row input{flex:1}
+.gps-result{margin-top:9px;border-radius:10px;border:1px solid var(--border);background:var(--surface-alt);padding:9px 10px;font-size:12.5px}
+.gps-result .coords{font-family:var(--font-mono);font-size:13px}
+.gps-result a{color:var(--accent)}
+.gps-note{font-size:11px;color:var(--fg-muted);margin-top:6px;line-height:1.4}
+
+.qty-stepper{display:flex;align-items:center;gap:8px}
+.qty-stepper button{width:36px;height:36px;border-radius:9px;background:var(--surface-alt);border:1px solid var(--border);color:var(--fg);font-size:17px}
+.qty-stepper input{width:48px;text-align:center}
+.qty-preview{font-size:12.5px;color:var(--fg-muted);margin-top:5px}
+.qty-preview strong{color:var(--fg);font-family:var(--font-mono)}
+.repeat-row{display:flex;gap:8px;margin-top:6px}
+
+.obj-list{display:flex;flex-direction:column;gap:8px}
+.obj-item{display:flex;align-items:flex-start;gap:10px;border:1px solid var(--border);border-radius:11px;padding:10px 11px;background:var(--surface-alt)}
+.obj-num{flex:none;width:24px;height:24px;border-radius:50%;background:var(--accent);color:var(--accent-fg);font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;margin-top:1px}
+.obj-main{flex:1;min-width:0}
+.obj-main .desc{font-size:14px;line-height:1.35}
+.obj-seal{display:inline-flex;align-items:center;gap:5px;margin-top:5px;font-family:var(--font-mono);font-size:11.5px;color:var(--seal);background:var(--seal-bg);border:1px dashed var(--seal-border);border-radius:999px;padding:2px 9px}
+.obj-actions{display:flex;gap:6px;flex:none}
+.obj-actions button{width:28px;height:28px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--fg-muted);display:flex;align-items:center;justify-content:center}
+.obj-actions svg{width:14px;height:14px}
+.empty-hint{font-size:12.5px;color:var(--fg-muted);text-align:center;padding:14px 0}
+
+.resumo-box{white-space:pre-wrap;font-size:13.5px;line-height:1.5;background:var(--surface-alt);border:1px solid var(--border);border-radius:10px;padding:12px;max-height:220px;overflow-y:auto}
+.tsv-box{overflow-x:auto;background:var(--surface-alt);border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-top:8px}
+.tsv-box .mono{font-size:11.5px;white-space:nowrap;color:var(--fg-muted)}
+.tsv-box .mono.data{color:var(--fg);margin-top:4px;display:block}
+.btn-row{display:flex;gap:8px;margin-top:10px}
+.disclaimer{font-size:11.5px;color:var(--fg-muted);line-height:1.5;text-align:center;padding:4px 10px 0}
+
+.panel{display:flex;flex-direction:column}
+.panel[hidden]{display:none}
+.tabbar{display:flex;border-top:1px solid var(--border);background:var(--surface);
+  padding-bottom:env(safe-area-inset-bottom,0px);padding-left:max(0px,env(safe-area-inset-left,0px));padding-right:max(0px,env(safe-area-inset-right,0px))}
+.tab{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 2px 7px;background:none;border:none;color:var(--fg-muted);font-size:9.5px}
+.tab svg{width:18px;height:18px}
+.tab[aria-current="true"]{color:var(--accent)}
+
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:50;display:flex;align-items:flex-end;justify-content:center}
+.modal-overlay[hidden]{display:none}
+.modal-sheet{width:100%;max-width:460px;background:var(--surface);border-radius:18px 18px 0 0;max-height:82vh;display:flex;flex-direction:column;padding-bottom:max(10px,env(safe-area-inset-bottom,0px))}
+.modal-head{display:flex;align-items:center;gap:10px;padding:14px 14px 10px;border-bottom:1px solid var(--border)}
+.modal-head strong{flex:1;font-family:var(--font-display);font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.icon-btn-sm{width:30px;height:30px;border-radius:9px;border:1px solid var(--border);background:var(--surface-alt);color:var(--fg);display:flex;align-items:center;justify-content:center;flex:none}
+.icon-btn-sm svg{width:15px;height:15px}
+.modal-body{padding:14px;overflow-y:auto}
+.cat-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cat-tile{display:flex;flex-direction:column;align-items:center;gap:7px;padding:16px 8px;border-radius:14px;border:1px solid var(--border);background:var(--surface-alt);color:var(--fg);font-size:12.5px;font-weight:600}
+.cat-tile svg{width:24px;height:24px;color:var(--accent)}
+.tipo-list{display:flex;flex-direction:column;gap:8px}
+.tipo-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 13px;border-radius:11px;border:1px solid var(--border);background:var(--surface-alt);color:var(--fg);font-size:14px;text-align:left}
+.tipo-row svg{width:16px;height:16px;flex:none;color:var(--fg-muted)}
+
+.with-mic{display:flex;gap:8px;align-items:center}
+.with-mic input{flex:1}
+.mic-btn{width:40px;height:40px;flex:none;border-radius:9px;border:1px solid var(--border);background:var(--surface-alt);color:var(--fg-muted);display:flex;align-items:center;justify-content:center}
+.mic-btn svg{width:18px;height:18px}
+.mic-btn.listening{background:var(--danger);color:#fff;border-color:var(--danger);animation:pulse 1.2s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(179,38,30,.45)}70%{box-shadow:0 0 0 9px rgba(179,38,30,0)}100%{box-shadow:0 0 0 0 rgba(179,38,30,0)}}
+
+.screen{display:flex;flex-direction:column;flex:1;min-height:0}
+.occ-row{display:flex;align-items:center;gap:8px;border:1px solid var(--border);border-radius:11px;padding:11px 12px;background:var(--surface-alt);margin-bottom:8px}
+.occ-row-open{flex:1;min-width:0;text-align:left;background:none;border:none;color:var(--fg);display:flex;flex-direction:column;gap:2px;padding:0}
+.occ-row-open strong{font-size:13.5px;font-weight:600}
+.occ-row-open span{font-size:12px;color:var(--fg-muted)}
+.occ-row-del{width:34px;height:34px;flex:none;border-radius:9px;border:1px solid var(--border);background:var(--surface);color:var(--danger);display:flex;align-items:center;justify-content:center;font-size:10px}
+.occ-row-del.confirmando{background:var(--danger);color:#fff;border-color:var(--danger)}
+.occ-row-del svg{width:15px;height:15px}
+
+.esquema-picker{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
+.esquema-thumb{flex:none;width:62px;display:flex;flex-direction:column;align-items:center;gap:4px;background:none;border:none;color:var(--fg-muted);font-size:10px;text-align:center}
+.esquema-thumb img{width:54px;height:68px;object-fit:contain;border-radius:8px;border:2px solid var(--border);background:#fff}
+.esquema-thumb[aria-current="true"] img{border-color:var(--accent)}
+.esquema-thumb[aria-current="true"]{color:var(--accent);font-weight:600}
+
+.tipo-palette{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
+.tipo-swatch{flex:none;width:54px;display:flex;flex-direction:column;align-items:center;gap:3px;background:var(--surface-alt);border:2px solid var(--border);border-radius:10px;padding:7px 2px;color:var(--fg-muted);font-size:9px;text-align:center;line-height:1.2}
+.tipo-swatch[aria-current="true"]{border-color:var(--accent);color:var(--fg)}
+
+.pericia-zoom-row{display:flex;gap:8px;align-items:center;justify-content:center;margin-bottom:10px}
+.pericia-zoom-row button{width:34px;height:34px;border-radius:9px;background:var(--surface-alt);border:1px solid var(--border);color:var(--fg);font-size:16px}
+.pericia-zoom-row span{font-size:12px;color:var(--fg-muted);min-width:42px;text-align:center}
+
+.pericia-viewport{overflow:auto;border:1px solid var(--border);border-radius:12px;background:#fff;height:340px;touch-action:pan-x pan-y}
+.pericia-stage{position:relative;display:inline-block;line-height:0}
+.pericia-stage img{display:block;max-width:none;-webkit-user-drag:none;user-select:none}
+.lesao-marker{position:absolute;transform:translate(-50%,-50%);pointer-events:none;filter:drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff)}
+
+.lesao-list{display:flex;flex-direction:column;gap:6px}
+.lesao-item{display:flex;align-items:center;gap:9px;border:1px solid var(--border);border-radius:10px;padding:8px 10px;background:var(--surface-alt);font-size:13px}
+.lesao-item .txt{flex:1;min-width:0}
+.lesao-item .txt small{display:block;color:var(--fg-muted);font-size:11px}
+.lesao-item .rm{flex:none;width:28px;height:28px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--fg-muted);display:flex;align-items:center;justify-content:center}
+</style>
+</head>
+<body>
+
+<div class="app">
+  <div id="telaInicio" class="screen">
+    <header class="topbar">
+      <div class="topbar-row" style="justify-content:center">
+        <strong style="font-family:var(--font-display);font-size:17px">Local de Crime</strong>
+      </div>
+    </header>
+    <main class="content">
+      <button class="btn btn-primary btn-full" id="btnNovaHome">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+        Nova ocorrência
+      </button>
+      <div class="card" style="margin-top:14px">
+        <h3>Ocorrências salvas</h3>
+        <div id="listaOcorrencias"></div>
+      </div>
+    </main>
+  </div>
+
+  <div id="telaForm" class="screen" hidden>
+  <header class="topbar">
+    <div class="topbar-row">
+      <button class="icon-btn" id="btnHistorico" aria-label="Ocorrências salvas">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7h5l2 2h11v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7z"/></svg>
+      </button>
+      <div class="topbar-title">
+        <span class="label">Ocorrência atual</span>
+        <span class="name" id="occName">25/11 · VTR 1234</span>
+      </div>
+      <button class="icon-btn" id="btnNova" aria-label="Nova ocorrência">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+    </div>
+    <div class="save-status" id="saveStatus"><span class="dot"></span><span id="saveStatusText">Salvo automaticamente às 14:02</span></div>
+  </header>
+
+  <main class="content">
+
+    <section class="panel" id="panel-preservacao" data-panel>
+      <span class="example-badge">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
+dados ficam só neste aparelho
+      </span>
+
+      <div class="card">
+        <h3>Horário de chegada</h3>
+        <div class="field">
+          <label for="f-chegada">Data e hora</label>
+          <div class="gps-row">
+            <input type="datetime-local" id="f-chegada" value="">
+            <button class="btn btn-primary" id="btnAgoraChegada">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+              Agora
+            </button>
+          </div>
+        </div>
+        <div class="field" style="margin-top:9px">
+          <label for="f-coords">Coordenadas (lat, long)</label>
+          <div class="gps-row">
+            <input type="text" id="f-coords" placeholder="ex.: -23.561400, -46.655900" value="">
+            <button type="button" class="btn btn-ghost btn-sm" id="btnCapturarGps">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+              GPS
+            </button>
+          </div>
+        </div>
+        <div class="gps-note" id="gpsNote">Toque em "GPS" para capturar a localização atual (o navegador vai pedir permissão). Se não funcionar (ex.: aqui dentro do Claude), digite ou cole manualmente.</div>
+      </div>
+
+      <div class="card">
+        <h3>Encarregado da preservação</h3>
+        <div class="field">
+          <label for="f-nome">Nome completo</label>
+          <div class="with-mic">
+            <input type="text" id="f-nome" value="" placeholder="ex.: Cb. PM Fulano de Tal">
+            <button type="button" class="mic-btn" data-mic-for="f-nome" aria-label="Ditar por voz" hidden>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3z"/><path d="M6 11a6 6 0 0 0 12 0"/><path d="M12 17v3M9 20h6"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="row2">
+          <div class="field" style="flex:0 0 96px">
+            <label for="f-tipomat">Tipo</label>
+            <select id="f-tipomat">
+              <option>RE</option><option>RF</option><option selected>RG</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="f-matricula">Nº de matrícula</label>
+            <input type="text" id="f-matricula" value="" placeholder="ex.: 123.456-7">
+          </div>
+        </div>
+        <div class="field" style="margin-top:9px">
+          <label for="f-vtr">Número da VTR</label>
+          <input type="text" id="f-vtr" value="" placeholder="ex.: 1234">
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Endereço</h3>
+        <div class="row2">
+          <div class="field" style="flex:2">
+            <label for="f-rua">Rua</label>
+            <input type="text" id="f-rua" placeholder="ex.: Rua das Flores">
+          </div>
+          <div class="field" style="flex:0 0 76px">
+            <label for="f-numero">Nº</label>
+            <input type="text" id="f-numero" placeholder="123">
+          </div>
+        </div>
+        <div class="field">
+          <label for="f-cidade">Cidade</label>
+          <input type="text" id="f-cidade" placeholder="ex.: São Paulo">
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Horário de finalização</h3>
+        <div class="field">
+          <label for="f-final">Data e hora</label>
+          <div class="gps-row">
+            <input type="datetime-local" id="f-final" value="">
+            <button class="btn btn-ghost" id="btnAgoraFinal">Agora</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" id="panel-coletas" data-panel hidden>
+      <div class="card card-head">
+        <h3>Itens coletados</h3>
+        <button class="btn btn-primary btn-sm" id="btnAbrirColeta">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+          Novo
+        </button>
+      </div>
+      <div class="card"><div class="obj-list" id="listaColetas"></div></div>
+      <div class="card">
+        <h3>Texto para copiar (planilha / WhatsApp)</h3>
+        <div class="resumo-box" id="textoColetas"></div>
+        <div class="btn-row"><button class="btn btn-ghost" id="btnCopiarColetas">Copiar texto</button></div>
+      </div>
+    </section>
+
+    <section class="panel" id="panel-dna" data-panel hidden>
+      <div class="card card-head">
+        <h3>Coleta de material biológico (DNA)</h3>
+        <button class="btn btn-primary btn-sm" id="btnAbrirDna">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+          Novo
+        </button>
+      </div>
+      <div class="card"><div class="obj-list" id="listaDna"></div></div>
+      <div class="card">
+        <h3>Texto para copiar (planilha / WhatsApp)</h3>
+        <div class="resumo-box" id="textoDna"></div>
+        <div class="btn-row"><button class="btn btn-ghost" id="btnCopiarDna">Copiar texto</button></div>
+      </div>
+    </section>
+
+    <section class="panel" id="panel-residuo" data-panel hidden>
+      <div class="card card-head">
+        <h3>Pesquisa de resíduos (GSR)</h3>
+        <button class="btn btn-primary btn-sm" id="btnAbrirResiduo">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+          Novo
+        </button>
+      </div>
+      <div class="card"><div class="obj-list" id="listaResiduo"></div></div>
+      <div class="card">
+        <h3>Texto para copiar (planilha / WhatsApp)</h3>
+        <div class="resumo-box" id="textoResiduo"></div>
+        <div class="btn-row"><button class="btn btn-ghost" id="btnCopiarResiduo">Copiar texto</button></div>
+      </div>
+    </section>
+
+    <section class="panel" id="panel-pericia" data-panel hidden>
+      <div class="card">
+        <h3>Esquema anatômico</h3>
+        <div class="esquema-picker" id="esquemaPicker"></div>
+      </div>
+      <div class="card">
+        <h3>Tipo de lesão</h3>
+        <div class="tipo-palette" id="tipoPalette"></div>
+      </div>
+      <div class="card">
+        <div class="pericia-zoom-row">
+          <button type="button" id="periciaZoomMenos" aria-label="Diminuir zoom">−</button>
+          <span id="periciaZoomLabel">100%</span>
+          <button type="button" id="periciaZoomMais" aria-label="Aumentar zoom">+</button>
+        </div>
+        <div class="pericia-viewport" id="periciaViewport">
+          <div class="pericia-stage" id="periciaStage">
+            <img id="periciaImg" src="" alt="Esquema anatômico">
+          </div>
+        </div>
+        <p class="disclaimer" style="padding-top:8px">Toque no desenho para marcar o tipo de lesão escolhido acima. Use os botões de zoom para marcar com mais precisão.</p>
+      </div>
+      <div class="card">
+        <h3>Lesões marcadas</h3>
+        <div class="lesao-list" id="listaLesoes"></div>
+      </div>
+      <div class="card">
+        <h3>Texto para copiar (laudo)</h3>
+        <div class="resumo-box" id="textoLesoes"></div>
+        <div class="btn-row"><button class="btn btn-ghost" id="btnCopiarLesoes">Copiar texto</button></div>
+      </div>
+    </section>
+
+    <section class="panel" id="panel-resumo" data-panel hidden>
+      <div class="card">
+        <h3>Texto para o laudo</h3>
+        <div class="resumo-box" id="resumoTexto"></div>
+        <div class="btn-row">
+          <button class="btn btn-ghost" id="btnCopiarTexto">Copiar texto</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Linha para a planilha</h3>
+        <div class="tsv-box">
+          <span class="mono">Dia · Mês · Ano · Chegada · Coordenadas · Nome prev · RE/RG · VTR/parentesco · Rua · Numeral · cidade · Diretor · Fotógrafo · Lacre 1 · Descrição 1 · Lacre 2 · Descrição 2 …</span>
+          <span class="mono data" id="tsvPreview"></span>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-primary" id="btnCopiarTsv">Copiar linha (cole no Excel)</button>
+        </div>
+      </div>
+
+      <p class="disclaimer">Os dados ficam salvos neste aparelho. Backup e envio automático ainda não implementados neste protótipo.</p>
+    </section>
+
+  </main>
+
+  <nav class="tabbar">
+    <button class="tab" data-tab="preservacao" aria-current="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 21s7-6.5 7-11.5A7 7 0 0 0 5 9.5C5 14.5 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.3"/></svg>
+      Preservação
+    </button>
+    <button class="tab" data-tab="coletas">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 8l-9-4-9 4 9 4 9-4z"/><path d="M3 8v8l9 4 9-4V8"/><path d="M12 12v8"/></svg>
+      Coletas
+    </button>
+    <button class="tab" data-tab="dna">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z"/></svg>
+      DNA
+    </button>
+    <button class="tab" data-tab="residuo">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 11V5a1.3 1.3 0 0 1 2.6 0v5M9.6 10.3V4.3a1.3 1.3 0 0 1 2.6 0v6M12.2 10V5.3a1.3 1.3 0 0 1 2.6 0v6.2M7 11c0 0-1.6-.7-1.6.9 0 2.6 1.6 5.6 5.6 5.6h1.3c3 0 4.7-2.2 4.7-4.6v-2.4"/></svg>
+      Resíduos
+    </button>
+    <button class="tab" data-tab="pericia">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="5" r="2.3"/><path d="M12 9v7M8 13h8M9 20l3-4 3 4"/></svg>
+      Perícia
+    </button>
+    <button class="tab" data-tab="resumo">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 2h9l3 3v17H6z"/><path d="M14 2v4h4"/><path d="M9 12h6M9 16h6"/></svg>
+      Resumo
+    </button>
+  </nav>
+  </div>
+
+  <div class="modal-overlay" id="modalAdd" hidden>
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <button class="icon-btn-sm" id="modalBack" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 6l-6 6 6 6"/></svg></button>
+        <strong id="modalTitle">Escolher categoria</strong>
+        <button class="icon-btn-sm" id="modalClose"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
+      </div>
+      <div class="modal-body">
+        <div id="stepCategoria" class="cat-grid"></div>
+        <div id="stepTipo" class="tipo-list" hidden></div>
+        <div id="stepCampos" hidden>
+          <div class="field" id="campoOutro" hidden>
+            <label for="m-outro">Descrição (singular)</label>
+            <div class="with-mic">
+              <input type="text" id="m-outro" placeholder="ex.: Chave falsa">
+              <button type="button" class="mic-btn" data-mic-for="m-outro" aria-label="Ditar por voz" hidden>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3z"/><path d="M6 11a6 6 0 0 0 12 0"/><path d="M12 17v3M9 20h6"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="field">
+            <label>Quantidade</label>
+            <div class="qty-stepper">
+              <button id="m-qtyMinus" type="button">−</button>
+              <input type="number" id="m-qtd" value="1" min="1" max="99">
+              <button id="m-qtyPlus" type="button">+</button>
+            </div>
+            <div class="qty-preview">Fica: <strong id="m-qtyPreview">01 (um)</strong></div>
+          </div>
+          <div class="field">
+            <label for="m-lacre">Nº do lacre</label>
+            <div class="with-mic">
+              <input type="text" id="m-lacre" placeholder="ex.: SPTC12345">
+              <button type="button" class="mic-btn" data-mic-for="m-lacre" aria-label="Ditar por voz" hidden>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3z"/><path d="M6 11a6 6 0 0 0 12 0"/><path d="M12 17v3M9 20h6"/></svg>
+              </button>
+            </div>
+            <div class="repeat-row">
+              <button class="btn btn-ghost" id="m-repetirLacre" type="button" style="flex:1">↩ Repetir lacre anterior</button>
+            </div>
+          </div>
+          <button class="btn btn-primary btn-full" id="m-add" style="margin-top:4px">Adicionar item</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ---------- extenso por gênero ---------- */
+function extenso(n,genero){
+  if(n<0||n>99) return String(n);
+  const u = genero==="f" ? ["zero","uma","duas","três","quatro","cinco","seis","sete","oito","nove"]
+                          : ["zero","um","dois","três","quatro","cinco","seis","sete","oito","nove"];
+  const teens=["dez","onze","doze","treze","quatorze","quinze","dezesseis","dezessete","dezoito","dezenove"];
+  const tens=["","dez","vinte","trinta","quarenta","cinquenta","sessenta","setenta","oitenta","noventa"];
+  if(n<10) return u[n];
+  if(n<20) return teens[n-10];
+  const t=Math.floor(n/10), r=n%10;
+  return r===0 ? tens[t] : tens[t]+" e "+u[r];
+}
+function qtdLabel(n,genero){ return (n<10?"0"+n:String(n))+" ("+extenso(n,genero)+")"; }
+const MESES=["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
+
+/* ---------- catálogos (estilo Hoo: categoria → tipo) ---------- */
+const CATALOGO_COLETAS = [
+  {grupo:"Balística", itens:[
+    {id:"proj_integro",genero:"m",sing:"Projétil íntegro",plur:"Projéteis íntegros"},
+    {id:"proj_amolgado",genero:"m",sing:"Projétil amolgado",plur:"Projéteis amolgados"},
+    {id:"proj_fragmentado",genero:"m",sing:"Projétil fragmentado",plur:"Projéteis fragmentados"},
+    {id:"frag_proj",genero:"m",sing:"Fragmento de projétil",plur:"Fragmentos de projétil"},
+    {id:"frag_camisa",genero:"m",sing:"Fragmento de camisa de projétil",plur:"Fragmentos de camisa de projétil"},
+    {id:"estojo",genero:"m",sing:"Estojo de cartucho",plur:"Estojos de cartucho"},
+    {id:"cart_integro",genero:"m",sing:"Cartucho íntegro (não deflagrado)",plur:"Cartuchos íntegros (não deflagrados)"},
+    {id:"cart_picotado",genero:"m",sing:"Cartucho picotado (falha de disparo)",plur:"Cartuchos picotados (falha de disparo)"},
+  ]},
+  {grupo:"Armas", itens:[
+    {id:"arma_rev",genero:"f",sing:"Arma de fogo tipo revólver",plur:"Armas de fogo tipo revólver"},
+    {id:"arma_pist",genero:"f",sing:"Arma de fogo tipo pistola",plur:"Armas de fogo tipo pistola"},
+  ]},
+  {grupo:"Pertences", itens:[
+    {id:"documento",genero:"m",sing:"Documento",plur:"Documentos"},
+    {id:"carteira",genero:"f",sing:"Carteira",plur:"Carteiras"},
+    {id:"mochila",genero:"f",sing:"Mochila",plur:"Mochilas"},
+    {id:"bolsa",genero:"f",sing:"Bolsa",plur:"Bolsas"},
+    {id:"bone",genero:"m",sing:"Boné",plur:"Bonés"},
+  ]},
+  {grupo:"Celular", itens:[
+    {id:"celular",genero:"m",sing:"Celular",plur:"Celulares"},
+  ]},
+  {grupo:"Armas brancas", itens:[
+    {id:"faca",genero:"f",sing:"Faca",plur:"Facas"},
+    {id:"facao",genero:"m",sing:"Facão",plur:"Facões"},
+    {id:"punhal",genero:"m",sing:"Punhal",plur:"Punhais"},
+    {id:"canivete",genero:"m",sing:"Canivete",plur:"Canivetes"},
+    {id:"estilete",genero:"m",sing:"Estilete",plur:"Estiletes"},
+  ]},
+  {grupo:"Outro", itens:[{id:"outro",genero:"m",sing:"Outro",plur:"Outro"}]},
+];
+const CATALOGO_DNA = [
+  {grupo:"Material biológico", itens:[
+    {id:"swab_sangue",genero:"m",sing:"Swab com indício de sangue",plur:"Swabs com indício de sangue"},
+    {id:"swab_saliva",genero:"m",sing:"Swab com saliva",plur:"Swabs com saliva"},
+    {id:"fio_pelo",genero:"m",sing:"Fio de cabelo/pelo",plur:"Fios de cabelo/pelo"},
+    {id:"outro",genero:"m",sing:"Outro material biológico",plur:"Outros materiais biológicos"},
+  ]},
+];
+const CATALOGO_RESIDUO = [
+  {grupo:"Pesquisa de resíduos (GSR)", itens:[
+    {id:"mao_direita",genero:"m",sing:"Swab da mão direita (pesquisa de resíduos)",plur:"Swabs da mão direita (pesquisa de resíduos)"},
+    {id:"mao_esquerda",genero:"m",sing:"Swab da mão esquerda (pesquisa de resíduos)",plur:"Swabs da mão esquerda (pesquisa de resíduos)"},
+    {id:"outro",genero:"m",sing:"Outra superfície/local",plur:"Outras superfícies/locais"},
+  ]},
+];
+const ICONS = {
+  "Balística":'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.6"/></svg>',
+  "Armas":'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="10" width="13" height="5" rx="1.4"/><rect x="14" y="8.5" width="5" height="3" rx="1"/><path d="M6 15v3"/></svg>',
+  "Pertences":'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 8h12l-1 12H7L6 8z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>',
+  "Celular":'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>',
+  "Armas brancas":'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20L16 8"/><path d="M13 5l4 4-2 2-4-4z"/></svg>',
+  "Outro":'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="6" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18" cy="12" r="1.4"/></svg>',
+};
+function achaTipoEm(catalogo,id){ for(const g of catalogo) for(const it of g.itens) if(it.id===id) return it; return null; }
+function linhaItem(catalogo,o){
+  const tipo=achaTipoEm(catalogo,o.tipoId);
+  const base = o.tipoId==="outro" ? (o.desc||"Outro") : (o.qtd===1?tipo.sing:tipo.plur);
+  return qtdLabel(o.qtd,tipo.genero)+" "+base.toLowerCase();
+}
+function agruparPorLacre(catalogo,itens){
+  const mapa=new Map(); const ordem=[];
+  itens.forEach(o=>{
+    const key=(o.lacre||"").trim() || "sem lacre";
+    if(!mapa.has(key)){ mapa.set(key,[]); ordem.push(key); }
+    mapa.get(key).push(linhaItem(catalogo,o));
+  });
+  return ordem.map(k=>({lacre:k, texto:mapa.get(k).join("; ")}));
+}
+
+/* ---------- coletores (Coletas / DNA / Resíduos compartilham o mesmo motor) ---------- */
+const COLETORES = {
+  coletas:{ catalogo:CATALOGO_COLETAS, listElId:"listaColetas", textElId:"textoColetas", ultimoLacre:"", itens:[] },
+  dna:{ catalogo:CATALOGO_DNA, listElId:"listaDna", textElId:"textoDna", ultimoLacre:"", itens:[] },
+  residuo:{ catalogo:CATALOGO_RESIDUO, listElId:"listaResiduo", textElId:"textoResiduo", ultimoLacre:"", itens:[] },
+};
+
+function renderLista(key){
+  const col=COLETORES[key];
+  const list=document.getElementById(col.listElId);
+  list.innerHTML="";
+  if(col.itens.length===0){ list.innerHTML='<div class="empty-hint">Nenhum item ainda. Toque em "Novo".</div>'; return; }
+  col.itens.forEach((o,i)=>{
+    const row=document.createElement("div"); row.className="obj-item";
+    row.innerHTML=`
+      <div class="obj-num">${i+1}</div>
+      <div class="obj-main">
+        <div class="desc">${linhaItem(col.catalogo,o)}</div>
+        <span class="obj-seal">LACRE ${o.lacre||"—"}</span>
+      </div>
+      <div class="obj-actions"><button aria-label="Remover" data-remove="${i}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></div>`;
+    list.appendChild(row);
+  });
+  list.querySelectorAll("[data-remove]").forEach(b=>b.addEventListener("click",()=>{
+    col.itens.splice(parseInt(b.dataset.remove,10),1); renderLista(key); renderTexto(key); dispararSalvamento();
+  }));
+}
+function renderTexto(key){
+  const col=COLETORES[key];
+  const grupos=agruparPorLacre(col.catalogo,col.itens);
+  document.getElementById(col.textElId).textContent =
+    grupos.length ? grupos.map(g=>`Lacre ${g.lacre}: ${g.texto}`).join("\n") : "Nenhum item coletado ainda.";
+}
+Object.keys(COLETORES).forEach(k=>{ renderLista(k); renderTexto(k); });
+
+/* ---------- modal: categoria → tipo → campos ---------- */
+const modalAdd=document.getElementById("modalAdd"), modalTitle=document.getElementById("modalTitle"), modalBack=document.getElementById("modalBack");
+const stepCategoria=document.getElementById("stepCategoria"), stepTipo=document.getElementById("stepTipo"), stepCampos=document.getElementById("stepCampos");
+let addState={collector:null, categoria:null, tipoId:null};
+
+function abrirModalFor(key){
+  addState={collector:key, categoria:null, tipoId:null};
+  modalAdd.hidden=false;
+  const catalogo=COLETORES[key].catalogo;
+  if(catalogo.length>1) mostrarStepCategoria(catalogo); else selecionarCategoria(catalogo[0]);
+}
+function fecharModal(){ modalAdd.hidden=true; }
+function mostrarStepCategoria(catalogo){
+  modalTitle.textContent="Escolher categoria"; modalBack.hidden=true;
+  stepCategoria.hidden=false; stepTipo.hidden=true; stepCampos.hidden=true;
+  stepCategoria.innerHTML="";
+  catalogo.forEach(g=>{
+    const tile=document.createElement("button"); tile.className="cat-tile"; tile.type="button";
+    tile.innerHTML=(ICONS[g.grupo]||ICONS["Outro"])+"<span>"+g.grupo+"</span>";
+    tile.addEventListener("click",()=>selecionarCategoria(g));
+    stepCategoria.appendChild(tile);
+  });
+}
+function selecionarCategoria(g){
+  addState.categoria=g;
+  modalTitle.textContent=g.grupo; modalBack.hidden=false;
+  stepCategoria.hidden=true; stepTipo.hidden=false; stepCampos.hidden=true;
+  stepTipo.innerHTML="";
+  g.itens.forEach(it=>{
+    const row=document.createElement("button"); row.className="tipo-row"; row.type="button";
+    row.innerHTML=`<span>${it.sing}</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>`;
+    row.addEventListener("click",()=>selecionarTipo(it));
+    stepTipo.appendChild(row);
+  });
+}
+function selecionarTipo(it){
+  addState.tipoId=it.id;
+  modalTitle.textContent=it.sing; modalBack.hidden=false;
+  stepTipo.hidden=true; stepCampos.hidden=false;
+  document.getElementById("campoOutro").hidden = it.id!=="outro";
+  document.getElementById("m-qtd").value=1;
+  document.getElementById("m-outro").value="";
+  document.getElementById("m-lacre").value="";
+  document.getElementById("m-repetirLacre").disabled = !COLETORES[addState.collector].ultimoLacre;
+  atualizarPreviewModal();
+}
+function atualizarPreviewModal(){
+  const it=achaTipoEm(COLETORES[addState.collector].catalogo, addState.tipoId);
+  const n=Math.max(1,Math.min(99,parseInt(document.getElementById("m-qtd").value||"1",10)));
+  document.getElementById("m-qtyPreview").textContent = qtdLabel(n,it.genero)+" "+((n===1?it.sing:it.plur).toLowerCase());
+}
+modalBack.addEventListener("click",()=>{
+  const catalogo=COLETORES[addState.collector].catalogo;
+  if(!stepCampos.hidden){
+    if(catalogo.length>1){ stepCampos.hidden=true; stepTipo.hidden=false; modalTitle.textContent=addState.categoria.grupo; }
+    else fecharModal();
+  } else if(!stepTipo.hidden){
+    if(catalogo.length>1){ stepTipo.hidden=true; stepCategoria.hidden=false; modalBack.hidden=true; modalTitle.textContent="Escolher categoria"; }
+    else fecharModal();
+  }
+});
+document.getElementById("modalClose").addEventListener("click",fecharModal);
+modalAdd.addEventListener("click", e=>{ if(e.target===modalAdd) fecharModal(); });
+document.getElementById("m-qtyMinus").addEventListener("click",()=>{ const i=document.getElementById("m-qtd"); i.value=Math.max(1,(parseInt(i.value||"1",10)-1)); atualizarPreviewModal(); });
+document.getElementById("m-qtyPlus").addEventListener("click",()=>{ const i=document.getElementById("m-qtd"); i.value=Math.min(99,(parseInt(i.value||"1",10)+1)); atualizarPreviewModal(); });
+document.getElementById("m-qtd").addEventListener("input",atualizarPreviewModal);
+document.getElementById("m-repetirLacre").addEventListener("click",()=>{ document.getElementById("m-lacre").value=COLETORES[addState.collector].ultimoLacre||""; });
+document.getElementById("m-add").addEventListener("click",()=>{
+  const col=COLETORES[addState.collector];
+  const qtd=Math.max(1,Math.min(99,parseInt(document.getElementById("m-qtd").value||"1",10)));
+  const lacre=document.getElementById("m-lacre").value.trim();
+  const desc = addState.tipoId==="outro" ? (document.getElementById("m-outro").value.trim()||"Outro") : null;
+  col.itens.push({tipoId:addState.tipoId, qtd, lacre, desc});
+  if(lacre) col.ultimoLacre=lacre;
+  renderLista(addState.collector); renderTexto(addState.collector);
+  dispararSalvamento(); fecharModal();
+});
+document.getElementById("btnAbrirColeta").addEventListener("click",()=>abrirModalFor("coletas"));
+document.getElementById("btnAbrirDna").addEventListener("click",()=>abrirModalFor("dna"));
+document.getElementById("btnAbrirResiduo").addEventListener("click",()=>abrirModalFor("residuo"));
+
+/* ---------- copiar ---------- */
+function copiar(texto){ navigator.clipboard?.writeText(texto).catch(()=>{}); }
+document.getElementById("btnCopiarColetas").addEventListener("click",()=>copiar(document.getElementById("textoColetas").textContent));
+document.getElementById("btnCopiarDna").addEventListener("click",()=>copiar(document.getElementById("textoDna").textContent));
+document.getElementById("btnCopiarResiduo").addEventListener("click",()=>copiar(document.getElementById("textoResiduo").textContent));
+
+/* ---------- perícia: mapa de lesões ---------- */
+const ESQUEMAS=[
+  {id:"01",file:"esquemas/01_Face_Anterior_Cabeca.png",label:"Cabeça — frontal"},
+  {id:"02",file:"esquemas/02_Face_Lateral_Direita_Cabeca.png",label:"Cabeça — lateral D"},
+  {id:"03",file:"esquemas/03_Face_Lateral_Esquerda_Cabeca.png",label:"Cabeça — lateral E"},
+  {id:"04",file:"esquemas/04_Corpo_Anterior_Masculino.png",label:"Corpo anterior (M)"},
+  {id:"05",file:"esquemas/05_Corpo_Posterior.png",label:"Corpo posterior"},
+  {id:"06",file:"esquemas/06_Corpo_Anterior_Feminino.png",label:"Corpo anterior (F)"},
+  {id:"07",file:"esquemas/07_Corpo_Lateral_Direita.png",label:"Corpo lateral D"},
+  {id:"08",file:"esquemas/08_Corpo_Lateral_Esquerda.png",label:"Corpo lateral E"},
+  {id:"09",file:"esquemas/09_Membros_Inferiores_Mediais.png",label:"Membros inf. mediais"},
+  {id:"10",file:"esquemas/10_Pavilhoes_Auriculares.png",label:"Pavilhões auriculares"},
+  {id:"11",file:"esquemas/11_Mao_Direita.png",label:"Mão direita"},
+  {id:"12",file:"esquemas/12_Mao_Esquerda.png",label:"Mão esquerda"},
+];
+const TIPOS_LESAO=[
+  {id:"pc",rotulo:"Perfuro contusa",abrev:"PC",forma:"ponto",cor:"#e03131"},
+  {id:"pc_cham",rotulo:"Perfuro contusa c/ chamuscamento",abrev:"PC",forma:"ponto",cor:"#e03131",borda:"#868e96"},
+  {id:"pc_esf",rotulo:"Perfuro contusa c/ esfumaçamento",abrev:"PC",forma:"ponto",cor:"#e03131",borda:"#000000"},
+  {id:"contusa",rotulo:"Contusa",forma:"circulo",cor:"#f1c40f"},
+  {id:"cortocontusa",rotulo:"Cortocontusa",forma:"estrela",cor:"#1971c2"},
+  {id:"escoriacao",rotulo:"Escoriação",forma:"linhas",cor:"#2f9e44"},
+  {id:"bossa",rotulo:"Bossa",forma:"circulo",cor:"#f06595"},
+  {id:"rubefacao",rotulo:"Rubefação",forma:"losango_vazio",cor:"#ff922b"},
+  {id:"equimose",rotulo:"Equimose",forma:"ponto",cor:"#9c36b5"},
+  {id:"hematoma",rotulo:"Hematoma",forma:"ponto",cor:"#862e2e"},
+  {id:"fratura",rotulo:"Fratura",forma:"x",cor:"#000000"},
+  {id:"esmagamento",rotulo:"Esmagamento",forma:"quadrado",cor:"#000000"},
+  {id:"incisa",rotulo:"Incisa",forma:"linha_reta",cor:"#000000"},
+  {id:"punctoria",rotulo:"Punctória",forma:"losango",cor:"#000000"},
+  {id:"perfurocortante",rotulo:"Perfurocortante",forma:"triangulo",cor:"#000000"},
+  {id:"queimadura",rotulo:"Queimadura",forma:"circulo_tracejado",cor:"#ff922b"},
+];
+function formaSvg(tipo,size){
+  const cor=tipo.cor, borda=tipo.borda;
+  const strokeAttr = borda ? ` stroke="${borda}" stroke-width="2"` : "";
+  let inner="";
+  switch(tipo.forma){
+    case "ponto": inner=`<circle cx="10" cy="10" r="4.5" fill="${cor}"${strokeAttr}/>`; break;
+    case "circulo": inner=`<circle cx="10" cy="10" r="6.5" fill="none" stroke="${cor}" stroke-width="2.2"/>`; break;
+    case "circulo_tracejado": inner=`<circle cx="10" cy="10" r="6.5" fill="none" stroke="${cor}" stroke-width="2.2" stroke-dasharray="3,2.5"/>`; break;
+    case "estrela": inner=`<path d="M10 2 L12.4 7.6 L18.5 8.1 L13.8 12 L15.3 18 L10 14.6 L4.7 18 L6.2 12 L1.5 8.1 L7.6 7.6 Z" fill="${cor}"/>`; break;
+    case "triangulo": inner=`<path d="M10 3 L17.5 17 L2.5 17 Z" fill="${cor}"/>`; break;
+    case "quadrado": inner=`<rect x="4" y="4" width="12" height="12" fill="${cor}"/>`; break;
+    case "losango": inner=`<path d="M10 2 L18 10 L10 18 L2 10 Z" fill="${cor}"/>`; break;
+    case "losango_vazio": inner=`<path d="M10 2 L18 10 L10 18 L2 10 Z" fill="none" stroke="${cor}" stroke-width="2.2"/>`; break;
+    case "x": inner=`<path d="M4 4 L16 16 M16 4 L4 16" stroke="${cor}" stroke-width="3" stroke-linecap="round"/>`; break;
+    case "linha_reta": inner=`<path d="M4 16 L16 4" stroke="${cor}" stroke-width="3" stroke-linecap="round"/>`; break;
+    case "linhas": inner=`<path d="M3 12 L9 6 M7 15 L13 9 M11 18 L17 12" stroke="${cor}" stroke-width="2" stroke-linecap="round"/>`; break;
+    default: inner=`<circle cx="10" cy="10" r="4.5" fill="${cor}"/>`;
+  }
+  return `<svg width="${size}" height="${size}" viewBox="0 0 20 20">${inner}</svg>`;
+}
+let esquemaAtivo=ESQUEMAS[0].id, tipoLesaoAtivo=TIPOS_LESAO[0].id, zoomPericia=1;
+let lesoes=[];
+function renderEsquemaPicker(){
+  const wrap=document.getElementById("esquemaPicker"); wrap.innerHTML="";
+  ESQUEMAS.forEach(esq=>{
+    const b=document.createElement("button"); b.type="button"; b.className="esquema-thumb";
+    b.setAttribute("aria-current", esq.id===esquemaAtivo ? "true":"false");
+    b.innerHTML=`<img src="${esq.file}" alt="${esq.label}"><span>${esq.label}</span>`;
+    b.addEventListener("click",()=>{
+      esquemaAtivo=esq.id;
+      document.getElementById("periciaImg").src=esq.file;
+      renderEsquemaPicker(); renderMarkersAtuais();
+    });
+    wrap.appendChild(b);
+  });
+}
+function renderTipoPalette(){
+  const wrap=document.getElementById("tipoPalette"); wrap.innerHTML="";
+  TIPOS_LESAO.forEach(tipo=>{
+    const b=document.createElement("button"); b.type="button"; b.className="tipo-swatch";
+    b.setAttribute("aria-current", tipo.id===tipoLesaoAtivo ? "true":"false");
+    b.innerHTML=`${formaSvg(tipo,22)}<span>${tipo.abrev||tipo.rotulo}</span>`;
+    b.addEventListener("click",()=>{ tipoLesaoAtivo=tipo.id; renderTipoPalette(); });
+    wrap.appendChild(b);
+  });
+}
+function renderMarkersAtuais(){
+  const stage=document.getElementById("periciaStage");
+  stage.querySelectorAll(".lesao-marker").forEach(m=>m.remove());
+  lesoes.forEach(l=>{
+    if(l.esquemaId!==esquemaAtivo) return;
+    const tipo=TIPOS_LESAO.find(t=>t.id===l.tipoId); if(!tipo) return;
+    const m=document.createElement("div"); m.className="lesao-marker";
+    m.style.left=(l.x*100)+"%"; m.style.top=(l.y*100)+"%";
+    m.innerHTML=formaSvg(tipo,16);
+    stage.appendChild(m);
+  });
+}
+function renderListaLesoes(){
+  const wrap=document.getElementById("listaLesoes"); wrap.innerHTML="";
+  if(lesoes.length===0){ wrap.innerHTML='<div class="empty-hint">Nenhuma lesão marcada ainda.</div>'; return; }
+  lesoes.forEach((l,i)=>{
+    const tipo=TIPOS_LESAO.find(t=>t.id===l.tipoId);
+    const esq=ESQUEMAS.find(e=>e.id===l.esquemaId);
+    const row=document.createElement("div"); row.className="lesao-item";
+    row.innerHTML=`<span>${formaSvg(tipo,18)}</span>
+      <span class="txt">${tipo.rotulo}${tipo.abrev?" ("+tipo.abrev+")":""}<small>${esq?esq.label:"—"}</small></span>
+      <button class="rm" data-rm="${i}" aria-label="Remover"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>`;
+    wrap.appendChild(row);
+  });
+  wrap.querySelectorAll("[data-rm]").forEach(b=>b.addEventListener("click",()=>{
+    lesoes.splice(parseInt(b.dataset.rm,10),1);
+    renderMarkersAtuais(); renderListaLesoes(); renderTextoLesoes(); dispararSalvamento();
+  }));
+}
+function renderTextoLesoes(){
+  document.getElementById("textoLesoes").textContent = lesoes.length
+    ? lesoes.map((l,i)=>{ const tipo=TIPOS_LESAO.find(t=>t.id===l.tipoId); const esq=ESQUEMAS.find(e=>e.id===l.esquemaId); return `${i+1}. ${tipo.rotulo}${tipo.abrev?" ("+tipo.abrev+")":""} — ${esq?esq.label:"—"}`; }).join("\n")
+    : "Nenhuma lesão marcada ainda.";
+}
+function aplicarZoomPericia(){
+  const vp=document.getElementById("periciaViewport"), img=document.getElementById("periciaImg");
+  if(!vp.clientWidth) return;
+  img.style.width=(vp.clientWidth*zoomPericia)+"px";
+  document.getElementById("periciaZoomLabel").textContent=Math.round(zoomPericia*100)+"%";
+}
+document.getElementById("periciaImg").addEventListener("load",aplicarZoomPericia);
+document.getElementById("periciaZoomMenos").addEventListener("click",()=>{ zoomPericia=Math.max(1,zoomPericia-0.5); aplicarZoomPericia(); });
+document.getElementById("periciaZoomMais").addEventListener("click",()=>{ zoomPericia=Math.min(3,zoomPericia+0.5); aplicarZoomPericia(); });
+document.getElementById("periciaStage").addEventListener("click",e=>{
+  const rect=e.currentTarget.getBoundingClientRect();
+  if(!rect.width||!rect.height) return;
+  const x=Math.min(1,Math.max(0,(e.clientX-rect.left)/rect.width));
+  const y=Math.min(1,Math.max(0,(e.clientY-rect.top)/rect.height));
+  lesoes.push({esquemaId:esquemaAtivo, tipoId:tipoLesaoAtivo, x, y});
+  renderMarkersAtuais(); renderListaLesoes(); renderTextoLesoes(); dispararSalvamento();
+});
+document.getElementById("btnCopiarLesoes").addEventListener("click",()=>copiar(document.getElementById("textoLesoes").textContent));
+renderEsquemaPicker(); renderTipoPalette();
+document.getElementById("periciaImg").src=ESQUEMAS[0].file;
+
+/* ---------- ditado por voz (campo a campo, nunca a frase inteira) ---------- */
+let dictationNS=null, ditadoAlvo=null, ditadoBtnAtivo=null, ditadoBase="";
+(async()=>{
+  try{ dictationNS = window.claude?.use ? await window.claude.use("dictation") : null; }catch(e){ dictationNS=null; }
+  if(!dictationNS) return;
+  document.querySelectorAll(".mic-btn").forEach(b=>b.hidden=false);
+  dictationNS.onPartial(({text})=>{ if(ditadoAlvo) ditadoAlvo.value = ditadoBase ? ditadoBase+" "+text : text; });
+  dictationNS.onFinal(({text})=>{
+    if(!ditadoAlvo) return;
+    ditadoBase = ditadoBase ? ditadoBase+" "+text : text;
+    ditadoAlvo.value = ditadoBase;
+    ditadoAlvo.dispatchEvent(new Event("input",{bubbles:true}));
+  });
+  dictationNS.onState(({state})=>{
+    document.querySelectorAll(".mic-btn").forEach(b=>b.classList.remove("listening"));
+    if(state==="listening" && ditadoBtnAtivo) ditadoBtnAtivo.classList.add("listening");
+  });
+})();
+function alternarDitado(inputEl,btnEl){
+  if(!dictationNS) return;
+  if(ditadoAlvo===inputEl){ dictationNS.stop(); ditadoAlvo=null; return; }
+  if(ditadoAlvo) dictationNS.stop();
+  ditadoAlvo=inputEl; ditadoBtnAtivo=btnEl; ditadoBase=inputEl.value||"";
+  dictationNS.start().catch(()=>{ ditadoAlvo=null; ditadoBtnAtivo=null; });
+}
+document.querySelectorAll(".mic-btn").forEach(btn=>{
+  btn.addEventListener("click",()=>alternarDitado(document.getElementById(btn.dataset.micFor), btn));
+});
+
+/* ---------- persistência real (localStorage) + tela de ocorrências ---------- */
+const LS_LISTA="lc_ocorrencias_v1", LS_ATUAL="lc_atual_v1";
+let ocorrenciaAtualId=null;
+function carregarTudo(){ try{ return JSON.parse(localStorage.getItem(LS_LISTA)||"{}"); }catch(e){ return {}; } }
+function salvarTudo(obj){ try{ localStorage.setItem(LS_LISTA, JSON.stringify(obj)); }catch(e){} }
+function getAtualId(){ try{ return localStorage.getItem(LS_ATUAL); }catch(e){ return null; } }
+function setAtualId(id){ try{ localStorage.setItem(LS_ATUAL, id); }catch(e){} }
+
+function estadoAtualParaObjeto(){
+  return {
+    preservacao:{
+      nome:document.getElementById("f-nome").value,
+      tipomat:document.getElementById("f-tipomat").value,
+      matricula:document.getElementById("f-matricula").value,
+      vtr:document.getElementById("f-vtr").value,
+      chegada:document.getElementById("f-chegada").value,
+      final:document.getElementById("f-final").value,
+      coords:document.getElementById("f-coords").value,
+      rua:document.getElementById("f-rua").value,
+      numero:document.getElementById("f-numero").value,
+      cidade:document.getElementById("f-cidade").value,
+    },
+    coletores:{
+      coletas:{itens:COLETORES.coletas.itens, ultimoLacre:COLETORES.coletas.ultimoLacre},
+      dna:{itens:COLETORES.dna.itens, ultimoLacre:COLETORES.dna.ultimoLacre},
+      residuo:{itens:COLETORES.residuo.itens, ultimoLacre:COLETORES.residuo.ultimoLacre},
+    },
+    lesoes:lesoes,
+  };
+}
+function salvarEstadoAtual(){
+  if(!ocorrenciaAtualId) return;
+  const tudo=carregarTudo();
+  const existente=tudo[ocorrenciaAtualId]||{};
+  tudo[ocorrenciaAtualId]=Object.assign({},existente,estadoAtualParaObjeto(),{atualizado:Date.now(),criado:existente.criado||Date.now()});
+  salvarTudo(tudo);
+  atualizarTituloOcorrencia();
+}
+function carregarOcorrencia(id){
+  const tudo=carregarTudo(); const o=tudo[id]; if(!o) return;
+  ocorrenciaAtualId=id; setAtualId(id);
+  const p=o.preservacao||{};
+  document.getElementById("f-nome").value=p.nome||"";
+  document.getElementById("f-tipomat").value=p.tipomat||"RG";
+  document.getElementById("f-matricula").value=p.matricula||"";
+  document.getElementById("f-vtr").value=p.vtr||"";
+  document.getElementById("f-chegada").value=p.chegada||"";
+  document.getElementById("f-final").value=p.final||"";
+  document.getElementById("f-coords").value=p.coords||"";
+  document.getElementById("f-rua").value=p.rua||"";
+  document.getElementById("f-numero").value=p.numero||"";
+  document.getElementById("f-cidade").value=p.cidade||"";
+  ["coletas","dna","residuo"].forEach(k=>{
+    const c=(o.coletores&&o.coletores[k])||{};
+    COLETORES[k].itens=c.itens||[]; COLETORES[k].ultimoLacre=c.ultimoLacre||"";
+    renderLista(k); renderTexto(k);
+  });
+  lesoes=o.lesoes||[];
+  renderMarkersAtuais(); renderListaLesoes(); renderTextoLesoes();
+  atualizarTituloOcorrencia();
+  mostrarTela("form");
+}
+function novaOcorrencia(){
+  ocorrenciaAtualId="occ_"+Date.now()+"_"+Math.random().toString(36).slice(2,7);
+  setAtualId(ocorrenciaAtualId);
+  document.getElementById("f-nome").value="";
+  document.getElementById("f-tipomat").value="RG";
+  document.getElementById("f-matricula").value="";
+  document.getElementById("f-vtr").value="";
+  document.getElementById("f-chegada").value="";
+  document.getElementById("f-final").value="";
+  document.getElementById("f-coords").value="";
+  document.getElementById("f-rua").value="";
+  document.getElementById("f-numero").value="";
+  document.getElementById("f-cidade").value="";
+  ["coletas","dna","residuo"].forEach(k=>{ COLETORES[k].itens=[]; COLETORES[k].ultimoLacre=""; renderLista(k); renderTexto(k); });
+  lesoes=[];
+  renderMarkersAtuais(); renderListaLesoes(); renderTextoLesoes();
+  salvarEstadoAtual();
+  mostrarTela("form");
+}
+function excluirOcorrencia(id){
+  const tudo=carregarTudo(); delete tudo[id]; salvarTudo(tudo);
+  if(ocorrenciaAtualId===id) ocorrenciaAtualId=null;
+  renderListaOcorrencias();
+}
+function atualizarTituloOcorrencia(){
+  const vtr=document.getElementById("f-vtr").value||"—";
+  const chegada=document.getElementById("f-chegada").value;
+  const dt = chegada ? new Date(chegada) : new Date();
+  document.getElementById("occName").textContent = dt.toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"})+" · VTR "+vtr;
+}
+function renderListaOcorrencias(){
+  const tudo=carregarTudo();
+  const ids=Object.keys(tudo).sort((a,b)=>(tudo[b].atualizado||0)-(tudo[a].atualizado||0));
+  const wrap=document.getElementById("listaOcorrencias");
+  wrap.innerHTML="";
+  if(ids.length===0){ wrap.innerHTML='<div class="empty-hint">Nenhuma ocorrência salva ainda.</div>'; return; }
+  ids.forEach(id=>{
+    const o=tudo[id];
+    const totalItens=["coletas","dna","residuo"].reduce((s,k)=>s+((o.coletores&&o.coletores[k]&&o.coletores[k].itens)?o.coletores[k].itens.length:0),0);
+    const dt=new Date(o.atualizado||Date.now());
+    const row=document.createElement("div"); row.className="occ-row";
+    const p=o.preservacao||{};
+    row.innerHTML=`
+      <button class="occ-row-open" data-open="${id}">
+        <strong>${dt.toLocaleDateString("pt-BR")} ${dt.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})} · VTR ${p.vtr||"—"}</strong>
+        <span>${p.nome||"(sem nome)"} · ${totalItens} ${totalItens===1?"item":"itens"}</span>
+      </button>
+      <button class="occ-row-del" data-del="${id}" aria-label="Excluir">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>
+      </button>`;
+    wrap.appendChild(row);
+  });
+  wrap.querySelectorAll("[data-open]").forEach(b=>b.addEventListener("click",()=>carregarOcorrencia(b.dataset.open)));
+  wrap.querySelectorAll("[data-del]").forEach(b=>b.addEventListener("click",()=>{
+    if(b.classList.contains("confirmando")){ excluirOcorrencia(b.dataset.del); }
+    else{
+      b.classList.add("confirmando"); b.innerHTML='<span>Excluir?</span>';
+      setTimeout(()=>{ b.classList.remove("confirmando"); b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>'; },3000);
+    }
+  }));
+}
+function mostrarTela(nome){
+  document.getElementById("telaInicio").hidden = nome!=="inicio";
+  document.getElementById("telaForm").hidden = nome!=="form";
+  if(nome==="inicio") renderListaOcorrencias();
+}
+document.getElementById("btnHistorico").addEventListener("click",()=>mostrarTela("inicio"));
+document.getElementById("btnNova").addEventListener("click",novaOcorrencia);
+document.getElementById("btnNovaHome").addEventListener("click",novaOcorrencia);
+
+/* ---------- abas ---------- */
+document.querySelectorAll(".tab").forEach(btn=>{
+  btn.addEventListener("click",()=>{
+    document.querySelectorAll(".tab").forEach(b=>b.removeAttribute("aria-current"));
+    btn.setAttribute("aria-current","true");
+    document.querySelectorAll("[data-panel]").forEach(p=>p.hidden = (p.id!=="panel-"+btn.dataset.tab));
+    document.querySelector(".content").scrollTo(0,0);
+    if(btn.dataset.tab==="resumo") renderResumo();
+    if(btn.dataset.tab==="pericia") aplicarZoomPericia();
+  });
+});
+
+/* ---------- GPS ---------- */
+document.getElementById("btnAgoraChegada").addEventListener("click",()=>{ document.getElementById("f-chegada").value=new Date().toISOString().slice(0,16); dispararSalvamento(); });
+document.getElementById("btnCapturarGps").addEventListener("click",()=>{
+  const nota=document.getElementById("gpsNote");
+  if(!navigator.geolocation){ nota.textContent="Este navegador não suporta GPS — digite as coordenadas manualmente."; return; }
+  nota.textContent="Capturando localização…";
+  navigator.geolocation.getCurrentPosition(
+    pos=>{
+      document.getElementById("f-coords").value = pos.coords.latitude.toFixed(6)+", "+pos.coords.longitude.toFixed(6);
+      nota.textContent="Localização capturada (precisão de ~"+Math.round(pos.coords.accuracy)+"m). Toque em \"GPS\" de novo pra atualizar.";
+      dispararSalvamento();
+    },
+    err=>{ nota.textContent="Não foi possível capturar o GPS automaticamente (permissão negada ou indisponível aqui) — digite ou cole manualmente."; },
+    {enableHighAccuracy:true, timeout:10000}
+  );
+});
+document.getElementById("btnAgoraFinal").addEventListener("click",()=>{ document.getElementById("f-final").value=new Date().toISOString().slice(0,16); dispararSalvamento(); });
+
+/* ---------- salvamento automático (indicador visual) ---------- */
+let saveTimer=null;
+function dispararSalvamento(){
+  const status=document.getElementById("saveStatus");
+  status.classList.add("saving");
+  document.getElementById("saveStatusText").textContent="Salvando…";
+  clearTimeout(saveTimer);
+  saveTimer=setTimeout(()=>{
+    salvarEstadoAtual();
+    status.classList.remove("saving");
+    const agora=new Date();
+    document.getElementById("saveStatusText").textContent="Salvo automaticamente às "+agora.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit",second:"2-digit"});
+  },600);
+}
+document.querySelectorAll(".content input, .content select").forEach(el=>el.addEventListener("input",dispararSalvamento));
+
+/* ---------- resumo (laudo + linha para a planilha) ---------- */
+function renderResumo(){
+  const nome=document.getElementById("f-nome").value||"—";
+  const tipoMat=document.getElementById("f-tipomat").value;
+  const matricula=document.getElementById("f-matricula").value||"—";
+  const vtr=document.getElementById("f-vtr").value||"—";
+  const chegada=document.getElementById("f-chegada").value;
+  const final=document.getElementById("f-final").value;
+  const fmt=v=>v? v.slice(11,16).replace(":","h") : "—";
+  const col=COLETORES.coletas;
+
+  let txt = `Local preservado por ${nome} (${tipoMat} ${matricula}), guarnição da VTR ${vtr}, com chegada às ${fmt(chegada)}h`;
+  if(final) txt += ` e finalização às ${fmt(final)}h`;
+  txt += ".\n\n";
+  if(col.itens.length){
+    txt += "Vestígios/objetos arrecadados:\n";
+    col.itens.forEach((o,i)=>{ txt += `${i+1}. ${linhaItem(col.catalogo,o)} — lacre nº ${o.lacre||"—"}.\n`; });
+  } else {
+    txt += "Nenhum vestígio/objeto registrado.";
+  }
+  document.getElementById("resumoTexto").textContent = txt.trim();
+
+  const dataChegada = chegada ? new Date(chegada) : null;
+  const dia = dataChegada ? String(dataChegada.getDate()).padStart(2,"0") : "";
+  const mes = dataChegada ? MESES[dataChegada.getMonth()] : "";
+  const ano = dataChegada ? String(dataChegada.getFullYear()) : "";
+  const coords = document.getElementById("f-coords").value||"";
+  const rua = document.getElementById("f-rua").value||"";
+  const numero = document.getElementById("f-numero").value||"";
+  const cidade = document.getElementById("f-cidade").value||"";
+
+  const vals = [dia, mes, ano, fmt(chegada), coords, nome, tipoMat+" "+matricula, vtr, rua, numero, cidade, "", ""];
+  agruparPorLacre(col.catalogo,col.itens).forEach(g=>{ vals.push(g.lacre==="sem lacre"?"":g.lacre); vals.push(g.texto); });
+  document.getElementById("tsvPreview").textContent = vals.join(" · ");
+  document.getElementById("tsvPreview").dataset.tsv = vals.join("\t");
+}
+renderResumo();
+document.getElementById("btnCopiarTexto").addEventListener("click",()=>copiar(document.getElementById("resumoTexto").textContent));
+document.getElementById("btnCopiarTsv").addEventListener("click",()=>copiar(document.getElementById("tsvPreview").dataset.tsv||""));
+
+/* ---------- inicialização: abre a ocorrência atual, a tela de lista, ou cria a 1ª (exemplo) ---------- */
+(function initOcorrencias(){
+  const atual=getAtualId();
+  const tudo=carregarTudo();
+  if(atual && tudo[atual]){ carregarOcorrencia(atual); }
+  else if(Object.keys(tudo).length>0){ mostrarTela("inicio"); }
+  else{
+    ocorrenciaAtualId="occ_"+Date.now()+"_demo";
+    setAtualId(ocorrenciaAtualId);
+    salvarEstadoAtual();
+    mostrarTela("form");
+  }
+})();
+</script>
+</body>
+</html>
